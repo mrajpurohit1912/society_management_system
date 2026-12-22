@@ -1,15 +1,15 @@
-from typing import Optional
 import requests
 import structlog
-
 from app.core.providers.email.base import AbstractEmailProvider
 
 logger = structlog.get_logger(__name__)
+
 
 class ResendEmailProvider(AbstractEmailProvider):
     """
     Concrete Strategy Adapter for Resend HTTP API.
     """
+
     RESEND_API_URL = "https://api.resend.com/emails"
 
     def __init__(self, api_key: str, from_email: str, base_url: str):
@@ -19,7 +19,9 @@ class ResendEmailProvider(AbstractEmailProvider):
 
     def send_email(self, to_email: str, subject: str, html_content: str) -> bool:
         if not self.api_key:
-            logger.warning("resend_adapter.disabled", reason="RESEND_API_KEY is missing")
+            logger.warning(
+                "resend_adapter.disabled", reason="RESEND_API_KEY is missing"
+            )
             return False
 
         headers = {
@@ -33,18 +35,32 @@ class ResendEmailProvider(AbstractEmailProvider):
             "html": html_content,
         }
         try:
-            response = requests.post(self.RESEND_API_URL, json=payload, headers=headers, timeout=10)
+            response = requests.post(
+                self.RESEND_API_URL, json=payload, headers=headers, timeout=10
+            )
             if response.status_code in (200, 201):
-                logger.info("resend_adapter.success", to=to_email, subject=subject, response=response.json())
+                logger.info(
+                    "resend_adapter.success",
+                    to=to_email,
+                    subject=subject,
+                    response=response.json(),
+                )
                 return True
             else:
-                logger.error("resend_adapter.failed", to=to_email, status=response.status_code, response=response.text)
+                logger.error(
+                    "resend_adapter.failed",
+                    to=to_email,
+                    status=response.status_code,
+                    response=response.text,
+                )
                 return False
         except Exception as e:
             logger.exception("resend_adapter.error", to=to_email, error=str(e))
             return False
 
-    def send_resident_verification_email(self, to_email: str, name: str, token: str) -> bool:
+    def send_resident_verification_email(
+        self, to_email: str, name: str, token: str
+    ) -> bool:
         verification_link = f"{self.base_url}/verify-email?token={token}"
         subject = "Verify Your Email - Society Management Platform"
         html_content = f"""
@@ -62,7 +78,9 @@ class ResendEmailProvider(AbstractEmailProvider):
         """
         return self.send_email(to_email, subject, html_content)
 
-    def send_admin_activation_email(self, to_email: str, name: str, society_name: str, token: str) -> bool:
+    def send_admin_activation_email(
+        self, to_email: str, name: str, society_name: str, token: str
+    ) -> bool:
         activation_link = f"{self.base_url}/activate?token={token}"
         subject = f"Activate Your Society Admin Account - {society_name}"
         html_content = f"""
@@ -81,7 +99,9 @@ class ResendEmailProvider(AbstractEmailProvider):
         """
         return self.send_email(to_email, subject, html_content)
 
-    def send_membership_approval_email(self, to_email: str, name: str, society_name: str, unit_number: str) -> bool:
+    def send_membership_approval_email(
+        self, to_email: str, name: str, society_name: str, unit_number: str
+    ) -> bool:
         login_link = f"{self.base_url}/signin"
         subject = f"Membership Approved - {society_name}"
         html_content = f"""
@@ -97,9 +117,13 @@ class ResendEmailProvider(AbstractEmailProvider):
         """
         return self.send_email(to_email, subject, html_content)
 
-    def send_membership_rejection_email(self, to_email: str, name: str, society_name: str, reason: Optional[str] = None) -> bool:
+    def send_membership_rejection_email(
+        self, to_email: str, name: str, society_name: str, reason: str | None = None
+    ) -> bool:
         subject = f"Membership Update - {society_name}"
-        reason_text = f"<p><strong>Reason provided:</strong> {reason}</p>" if reason else ""
+        reason_text = (
+            f"<p><strong>Reason provided:</strong> {reason}</p>" if reason else ""
+        )
         html_content = f"""
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
             <h2 style="color: #9b2c2c;">Membership Request Update</h2>
@@ -111,7 +135,9 @@ class ResendEmailProvider(AbstractEmailProvider):
         """
         return self.send_email(to_email, subject, html_content)
 
-    def send_society_lead_confirmation(self, to_email: str, contact_name: str, org_name: str) -> bool:
+    def send_society_lead_confirmation(
+        self, to_email: str, contact_name: str, org_name: str
+    ) -> bool:
         subject = f"Society Registration Request Received - {org_name}"
         html_content = f"""
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">

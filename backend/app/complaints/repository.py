@@ -1,22 +1,23 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, List, Dict, Any
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, or_
 from sqlalchemy.orm import selectinload
 
+from app.authentication.models import UserModel
 from app.complaints.models import (
-    ComplaintTicketModel,
     ComplaintCommentModel,
     ComplaintStatus,
+    ComplaintTicketModel,
 )
-from app.authentication.models import UserModel
 from app.societies.models import (
-    UnitModel,
-    FloorModel,
     BuildingModel,
-    UserSocietyRoleModel,
+    FloorModel,
+    UnitModel,
     UnitResidentModel,
+    UserSocietyRoleModel,
 )
 
 
@@ -32,10 +33,12 @@ class ComplaintRepository:
     def _eager_load_options(self):
         return [
             selectinload(ComplaintTicketModel.comments),
-            selectinload(ComplaintTicketModel.creator).selectinload(UserModel.credentials),
+            selectinload(ComplaintTicketModel.creator).selectinload(
+                UserModel.credentials
+            ),
             selectinload(ComplaintTicketModel.unit)
-                .selectinload(UnitModel.floor)
-                .selectinload(FloorModel.building),
+            .selectinload(UnitModel.floor)
+            .selectinload(FloorModel.building),
         ]
 
     async def create_ticket(self, ticket: ComplaintTicketModel) -> ComplaintTicketModel:
@@ -44,7 +47,9 @@ class ComplaintRepository:
         await self.db.refresh(ticket)
         return ticket
 
-    async def get_ticket_by_id(self, ticket_id: uuid.UUID) -> Optional[ComplaintTicketModel]:
+    async def get_ticket_by_id(
+        self, ticket_id: uuid.UUID
+    ) -> ComplaintTicketModel | None:
         query = (
             select(ComplaintTicketModel)
             .where(ComplaintTicketModel.id == ticket_id)
@@ -53,7 +58,9 @@ class ComplaintRepository:
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_ticket_by_number(self, ticket_number: str) -> Optional[ComplaintTicketModel]:
+    async def get_ticket_by_number(
+        self, ticket_number: str
+    ) -> ComplaintTicketModel | None:
         query = (
             select(ComplaintTicketModel)
             .where(ComplaintTicketModel.ticket_number == ticket_number)
@@ -70,12 +77,12 @@ class ComplaintRepository:
     async def list_tickets_by_society(
         self,
         society_id: uuid.UUID,
-        status: Optional[str] = None,
-        priority: Optional[str] = None,
-        category: Optional[str] = None,
-        unit_id: Optional[uuid.UUID] = None,
-        assigned_to_user_id: Optional[uuid.UUID] = None,
-    ) -> List[ComplaintTicketModel]:
+        status: str | None = None,
+        priority: str | None = None,
+        category: str | None = None,
+        unit_id: uuid.UUID | None = None,
+        assigned_to_user_id: uuid.UUID | None = None,
+    ) -> list[ComplaintTicketModel]:
         query = (
             select(ComplaintTicketModel)
             .where(ComplaintTicketModel.society_id == society_id)
@@ -92,7 +99,9 @@ class ComplaintRepository:
         if unit_id:
             query = query.where(ComplaintTicketModel.unit_id == unit_id)
         if assigned_to_user_id:
-            query = query.where(ComplaintTicketModel.assigned_to_user_id == assigned_to_user_id)
+            query = query.where(
+                ComplaintTicketModel.assigned_to_user_id == assigned_to_user_id
+            )
 
         result = await self.db.execute(query)
         return list(result.scalars().all())
@@ -101,8 +110,8 @@ class ComplaintRepository:
         self,
         society_id: uuid.UUID,
         user_id: uuid.UUID,
-        status: Optional[str] = None,
-    ) -> List[ComplaintTicketModel]:
+        status: str | None = None,
+    ) -> list[ComplaintTicketModel]:
         query = (
             select(ComplaintTicketModel)
             .where(
@@ -121,13 +130,11 @@ class ComplaintRepository:
 
     async def get_user_unit_in_society(
         self, society_id: uuid.UUID, user_id: uuid.UUID
-    ) -> Optional[UnitModel]:
+    ) -> UnitModel | None:
         """Looks up the assigned flat unit for a user in the given society."""
         query_role = (
             select(UnitModel)
-            .options(
-                selectinload(UnitModel.floor).selectinload(FloorModel.building)
-            )
+            .options(selectinload(UnitModel.floor).selectinload(FloorModel.building))
             .join(UserSocietyRoleModel, UserSocietyRoleModel.unit_id == UnitModel.id)
             .where(
                 UserSocietyRoleModel.user_id == user_id,
@@ -142,9 +149,7 @@ class ComplaintRepository:
 
         query_res = (
             select(UnitModel)
-            .options(
-                selectinload(UnitModel.floor).selectinload(FloorModel.building)
-            )
+            .options(selectinload(UnitModel.floor).selectinload(FloorModel.building))
             .join(UnitResidentModel, UnitResidentModel.unit_id == UnitModel.id)
             .join(FloorModel, UnitModel.floor_id == FloorModel.id)
             .join(BuildingModel, FloorModel.building_id == BuildingModel.id)
@@ -156,7 +161,9 @@ class ComplaintRepository:
         res2 = await self.db.execute(query_res)
         return res2.scalars().first()
 
-    async def create_comment(self, comment: ComplaintCommentModel) -> ComplaintCommentModel:
+    async def create_comment(
+        self, comment: ComplaintCommentModel
+    ) -> ComplaintCommentModel:
         self.db.add(comment)
         await self.db.flush()
         await self.db.refresh(comment)
@@ -164,7 +171,7 @@ class ComplaintRepository:
 
     async def list_comments(
         self, ticket_id: uuid.UUID, include_internal: bool = False
-    ) -> List[ComplaintCommentModel]:
+    ) -> list[ComplaintCommentModel]:
         query = (
             select(ComplaintCommentModel)
             .where(ComplaintCommentModel.ticket_id == ticket_id)
@@ -176,13 +183,13 @@ class ComplaintRepository:
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
-    async def get_summary_metrics(self, society_id: uuid.UUID) -> Dict[str, Any]:
+    async def get_summary_metrics(self, society_id: uuid.UUID) -> dict[str, Any]:
         """
         Calculates helpdesk dashboard analytics for a society:
         Counts by status, active overdue SLA tickets, average satisfaction rating,
         and distribution by category.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         # Count total and by status
         tickets_query = select(ComplaintTicketModel).where(
@@ -199,9 +206,9 @@ class ComplaintRepository:
             ComplaintStatus.RESOLVED.value: 0,
             ComplaintStatus.CLOSED.value: 0,
         }
-        category_counts: Dict[str, int] = {}
+        category_counts: dict[str, int] = {}
         overdue_count = 0
-        ratings: List[int] = []
+        ratings: list[int] = []
 
         for t in tickets:
             # Status counts
@@ -220,7 +227,7 @@ class ComplaintRepository:
                 sla_deadline = t.sla_deadline
                 # Ensure timezone-aware comparison
                 if sla_deadline.tzinfo is None:
-                    sla_deadline = sla_deadline.replace(tzinfo=timezone.utc)
+                    sla_deadline = sla_deadline.replace(tzinfo=UTC)
                 if now > sla_deadline:
                     overdue_count += 1
 
@@ -235,7 +242,8 @@ class ComplaintRepository:
             "open_tickets": status_counts[ComplaintStatus.OPEN.value],
             "assigned_tickets": status_counts[ComplaintStatus.ASSIGNED.value],
             "in_progress_tickets": status_counts[ComplaintStatus.IN_PROGRESS.value],
-            "resolved_tickets": status_counts[ComplaintStatus.RESOLVED.value] + status_counts[ComplaintStatus.CLOSED.value],
+            "resolved_tickets": status_counts[ComplaintStatus.RESOLVED.value]
+            + status_counts[ComplaintStatus.CLOSED.value],
             "closed_tickets": status_counts[ComplaintStatus.CLOSED.value],
             "overdue_sla_tickets": overdue_count,
             "average_rating": avg_rating,

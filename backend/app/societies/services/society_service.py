@@ -1,10 +1,9 @@
 import uuid
-from typing import List
-from fastapi import HTTPException, status
 
 from app.societies.models import SocietyModel
 from app.societies.schemas import SocietyCreate, SocietyUpdate
 from app.societies.services.base import BaseSocietyService
+from fastapi import HTTPException, status
 
 
 class SocietyService(BaseSocietyService):
@@ -26,10 +25,12 @@ class SocietyService(BaseSocietyService):
             )
         return society
 
-    async def list_societies(self) -> List[SocietyModel]:
+    async def list_societies(self) -> list[SocietyModel]:
         return await self.repo.list_societies()
 
-    async def update_society(self, society_id: uuid.UUID, data: SocietyUpdate) -> SocietyModel:
+    async def update_society(
+        self, society_id: uuid.UUID, data: SocietyUpdate
+    ) -> SocietyModel:
         society = await self.get_society(society_id)
         update_data = data.model_dump(exclude_unset=True)
         for key, value in update_data.items():

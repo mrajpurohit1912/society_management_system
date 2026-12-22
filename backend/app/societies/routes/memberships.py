@@ -1,14 +1,13 @@
 import uuid
-from typing import Optional
-from fastapi import APIRouter, Depends, status
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db_session
 from app.authentication.dependencies import get_current_user, require_society_admin
 from app.authentication.models import UserModel
-from app.societies.schemas import RequestMembershipPayload, RejectMembershipPayload
+from app.core.database import get_db_session
 from app.societies import routes
 from app.societies.routes.common import safe_transaction
+from app.societies.schemas import RejectMembershipPayload, RequestMembershipPayload
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/societies")
 
@@ -79,7 +78,7 @@ async def list_pending_membership_requests(
     """
     service = routes.MembershipService(db)
     requests = await service.list_pending_requests(society_id)
-    
+
     result = []
     for r in requests:
         email = None
@@ -99,21 +98,25 @@ async def list_pending_membership_requests(
             else None
         )
 
-        result.append({
-            "membership_id": str(r.id),
-            "user_id": str(r.user_id),
-            "user_name": f"{r.user.first_name} {r.user.last_name}".strip() if r.user else "Resident",
-            "user_email": email,
-            "user_phone": phone,
-            "society_id": str(r.society_id),
-            "unit_id": str(r.unit_id) if r.unit_id else None,
-            "unit_number": unit_number,
-            "building_name": building_name,
-            "floor_number": floor_number,
-            "role": r.role,
-            "status": r.status,
-            "requested_at": r.created_at.isoformat() if r.created_at else None,
-        })
+        result.append(
+            {
+                "membership_id": str(r.id),
+                "user_id": str(r.user_id),
+                "user_name": f"{r.user.first_name} {r.user.last_name}".strip()
+                if r.user
+                else "Resident",
+                "user_email": email,
+                "user_phone": phone,
+                "society_id": str(r.society_id),
+                "unit_id": str(r.unit_id) if r.unit_id else None,
+                "unit_number": unit_number,
+                "building_name": building_name,
+                "floor_number": floor_number,
+                "role": r.role,
+                "status": r.status,
+                "requested_at": r.created_at.isoformat() if r.created_at else None,
+            }
+        )
 
     return {
         "success": True,
@@ -133,7 +136,9 @@ async def approve_membership_request(
     """
     service = routes.MembershipService(db)
     async with safe_transaction(db):
-        res = await service.approve_membership(membership_id, approved_by_user_id=current_user.user_id)
+        res = await service.approve_membership(
+            membership_id, approved_by_user_id=current_user.user_id
+        )
         return {
             "success": True,
             "message": "Membership request approved successfully! Notification email sent via Resend.",
@@ -149,7 +154,7 @@ async def approve_membership_request(
 async def reject_membership_request(
     society_id: uuid.UUID,
     membership_id: uuid.UUID,
-    payload: Optional[RejectMembershipPayload] = None,
+    payload: RejectMembershipPayload | None = None,
     db: AsyncSession = Depends(get_db_session),
     current_user: UserModel = Depends(require_society_admin),
 ):
@@ -159,7 +164,9 @@ async def reject_membership_request(
     reason = payload.reason if payload else None
     service = routes.MembershipService(db)
     async with safe_transaction(db):
-        res = await service.reject_membership(membership_id, approved_by_user_id=current_user.user_id, reason=reason)
+        res = await service.reject_membership(
+            membership_id, approved_by_user_id=current_user.user_id, reason=reason
+        )
         return {
             "success": True,
             "message": "Membership request rejected.",

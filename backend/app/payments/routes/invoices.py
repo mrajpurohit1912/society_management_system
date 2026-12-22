@@ -1,28 +1,28 @@
 import uuid
-from typing import Optional, List
-import structlog
-from fastapi import APIRouter, Depends, HTTPException, status as http_status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 
-from app.core.database import get_db_session
+import structlog
 from app.authentication.dependencies import get_current_user, require_society_admin
 from app.authentication.models import UserModel
-from app.societies.models import (
-    UserSocietyRoleModel,
-    SocietyRole,
-    UnitResidentModel,
-    BuildingModel,
-    FloorModel,
-    UnitModel,
-)
+from app.core.database import get_db_session
+from app.payments.routes.common import safe_transaction
 from app.payments.schemas import (
-    InvoiceCreate,
     BulkInvoiceGenerateRequest,
+    InvoiceCreate,
     InvoiceResponse,
 )
 from app.payments.services.invoice_service import InvoiceService
-from app.payments.routes.common import safe_transaction
+from app.societies.models import (
+    BuildingModel,
+    FloorModel,
+    SocietyRole,
+    UnitModel,
+    UnitResidentModel,
+    UserSocietyRoleModel,
+)
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi import status as http_status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["Maintenance Invoices"])
 logger = structlog.get_logger(__name__)
@@ -50,7 +50,7 @@ async def create_maintenance_invoice(
 
 @router.post(
     "/societies/{society_id}/invoices/bulk-generate",
-    response_model=List[InvoiceResponse],
+    response_model=list[InvoiceResponse],
     status_code=http_status.HTTP_201_CREATED,
 )
 async def bulk_generate_monthly_invoices(
@@ -71,13 +71,13 @@ async def bulk_generate_monthly_invoices(
 
 @router.get(
     "/societies/{society_id}/invoices",
-    response_model=List[InvoiceResponse],
+    response_model=list[InvoiceResponse],
 )
 async def list_society_invoices(
     society_id: uuid.UUID,
-    unit_id: Optional[uuid.UUID] = None,
-    status: Optional[str] = None,
-    billing_period: Optional[str] = None,
+    unit_id: uuid.UUID | None = None,
+    status: str | None = None,
+    billing_period: str | None = None,
     db: AsyncSession = Depends(get_db_session),
     current_user: UserModel = Depends(get_current_user),
 ):
@@ -98,7 +98,11 @@ async def list_society_invoices(
         res = await db.execute(query)
         membership = res.scalar_one_or_none()
 
-        admin_roles = (SocietyRole.ADMIN.value, SocietyRole.SOCIETY_ADMIN.value, SocietyRole.COMMITTEE.value)
+        admin_roles = (
+            SocietyRole.ADMIN.value,
+            SocietyRole.SOCIETY_ADMIN.value,
+            SocietyRole.COMMITTEE.value,
+        )
         if membership and membership.role in admin_roles:
             # Society admin/committee can list all or filter by any unit
             pass
@@ -155,7 +159,9 @@ async def get_invoice_details(
     service = InvoiceService(db)
     invoice = await service.get_invoice_details(invoice_id)
     if not invoice or invoice.society_id != society_id:
-        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Invoice not found.")
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND, detail="Invoice not found."
+        )
 
     is_platform_admin = current_user.role in ("platform_admin", "admin")
     if not is_platform_admin:
@@ -165,10 +171,16 @@ async def get_invoice_details(
         )
         res = await db.execute(query)
         membership = res.scalar_one_or_none()
-        admin_roles = (SocietyRole.ADMIN.value, SocietyRole.SOCIETY_ADMIN.value, SocietyRole.COMMITTEE.value)
+        admin_roles = (
+            SocietyRole.ADMIN.value,
+            SocietyRole.SOCIETY_ADMIN.value,
+            SocietyRole.COMMITTEE.value,
+        )
         if membership and membership.role in admin_roles:
             pass
-        elif membership and membership.unit_id and membership.unit_id != invoice.unit_id:
+        elif (
+            membership and membership.unit_id and membership.unit_id != invoice.unit_id
+        ):
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
                 detail="Forbidden: You cannot view invoices for other flats.",
@@ -179,7 +191,7 @@ async def get_invoice_details(
 
 @router.get(
     "/units/{unit_id}/dues",
-    response_model=List[InvoiceResponse],
+    response_model=list[InvoiceResponse],
 )
 async def get_unit_dues(
     unit_id: uuid.UUID,
@@ -196,12 +208,18 @@ async def get_unit_dues(
         )
         res = await db.execute(query)
         memberships = list(res.scalars().all())
-        admin_roles = (SocietyRole.ADMIN.value, SocietyRole.SOCIETY_ADMIN.value, SocietyRole.COMMITTEE.value)
+        admin_roles = (
+            SocietyRole.ADMIN.value,
+            SocietyRole.SOCIETY_ADMIN.value,
+            SocietyRole.COMMITTEE.value,
+        )
         is_admin = any(m.role in admin_roles for m in memberships)
         if not is_admin:
             user_units = {m.unit_id for m in memberships if m.unit_id}
             res_links = await db.execute(
-                select(UnitResidentModel.unit_id).where(UnitResidentModel.user_id == current_user.user_id)
+                select(UnitResidentModel.unit_id).where(
+                    UnitResidentModel.user_id == current_user.user_id
+                )
             )
             for uid in res_links.scalars().all():
                 if uid:

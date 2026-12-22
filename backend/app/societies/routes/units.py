@@ -1,25 +1,28 @@
 import uuid
-from typing import List, Optional
-from fastapi import APIRouter, Depends, status, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.schemas import ApiResponse
-from app.core.database import get_db_session
 from app.authentication.dependencies import get_current_user, require_society_admin
 from app.authentication.models import UserModel
+from app.core.database import get_db_session
+from app.core.schemas import ApiResponse
+from app.societies import routes
+from app.societies.repository import SocietyRepository
+from app.societies.routes.common import safe_transaction
 from app.societies.schemas import (
     UnitCreate,
-    UnitUpdate,
     UnitResponse,
+    UnitUpdate,
 )
-from app.societies.repository import SocietyRepository
-from app.societies import routes
-from app.societies.routes.common import safe_transaction
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/societies")
 
 
-@router.post("/{society_id}/buildings/{building_id}/floors/{floor_id}/units", response_model=ApiResponse[UnitResponse], status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{society_id}/buildings/{building_id}/floors/{floor_id}/units",
+    response_model=ApiResponse[UnitResponse],
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_unit(
     society_id: uuid.UUID,
     building_id: uuid.UUID,
@@ -50,7 +53,10 @@ async def create_unit(
         return {"success": True, "message": "Unit created successfully", "data": res}
 
 
-@router.get("/{society_id}/buildings/{building_id}/floors/{floor_id}/units", response_model=ApiResponse[List[UnitResponse]])
+@router.get(
+    "/{society_id}/buildings/{building_id}/floors/{floor_id}/units",
+    response_model=ApiResponse[list[UnitResponse]],
+)
 async def list_units(
     society_id: uuid.UUID,
     building_id: uuid.UUID,
@@ -79,7 +85,10 @@ async def list_units(
     return {"success": True, "message": "Units retrieved successfully", "data": res}
 
 
-@router.patch("/{society_id}/buildings/{building_id}/floors/{floor_id}/units/{unit_id}", response_model=ApiResponse[UnitResponse])
+@router.patch(
+    "/{society_id}/buildings/{building_id}/floors/{floor_id}/units/{unit_id}",
+    response_model=ApiResponse[UnitResponse],
+)
 async def update_unit(
     society_id: uuid.UUID,
     building_id: uuid.UUID,
@@ -111,7 +120,10 @@ async def update_unit(
         return {"success": True, "message": "Unit updated successfully", "data": res}
 
 
-@router.delete("/{society_id}/buildings/{building_id}/floors/{floor_id}/units/{unit_id}", response_model=ApiResponse[dict])
+@router.delete(
+    "/{society_id}/buildings/{building_id}/floors/{floor_id}/units/{unit_id}",
+    response_model=ApiResponse[dict],
+)
 async def delete_unit(
     society_id: uuid.UUID,
     building_id: uuid.UUID,
@@ -145,7 +157,7 @@ async def delete_unit(
 @router.get("/{society_id}/units")
 async def list_society_units(
     society_id: uuid.UUID,
-    building_id: Optional[uuid.UUID] = None,
+    building_id: uuid.UUID | None = None,
     db: AsyncSession = Depends(get_db_session),
     current_user: UserModel = Depends(get_current_user),
 ):
@@ -165,9 +177,13 @@ async def list_society_units(
                 "unit_type": u.unit_type,
                 "status": u.status,
                 "floor_number": u.floor.floor_number if u.floor else None,
-                "building_id": str(u.floor.building.id) if (u.floor and u.floor.building) else None,
-                "building_name": u.floor.building.name if (u.floor and u.floor.building) else None,
+                "building_id": str(u.floor.building.id)
+                if (u.floor and u.floor.building)
+                else None,
+                "building_name": u.floor.building.name
+                if (u.floor and u.floor.building)
+                else None,
             }
             for u in units
-        ]
+        ],
     }

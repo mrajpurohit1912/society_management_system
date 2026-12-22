@@ -3,26 +3,24 @@ Societies Routes Sub-Package.
 Combines sub-domain routers into the central societies APIRouter.
 """
 
-from fastapi import APIRouter
+from app.societies.routes.buildings import router as buildings_router
+from app.societies.routes.memberships import router as memberships_router
+from app.societies.routes.residents import router as residents_router
+from app.societies.routes.societies import router as societies_crud_router
+from app.societies.routes.units import router as units_router
 
 # Backward compatibility exports for tests and legacy callers
 from app.societies.services import (
-    SocietyService,
     BuildingService,
-    FloorService,
-    UnitService,
-    ResidentService,
-    VehicleService,
     BulkProvisionService,
+    FloorService,
     MembershipService,
+    ResidentService,
+    SocietyService,
+    UnitService,
+    VehicleService,
 )
-from app.societies.repository import SocietyRepository
-
-from app.societies.routes.memberships import router as memberships_router
-from app.societies.routes.societies import router as societies_crud_router
-from app.societies.routes.buildings import router as buildings_router
-from app.societies.routes.units import router as units_router
-from app.societies.routes.residents import router as residents_router
+from fastapi import APIRouter
 
 router = APIRouter(tags=["Society & Membership Management"])
 

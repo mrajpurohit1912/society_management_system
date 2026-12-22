@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, List
+from datetime import UTC, datetime
+
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, or_
 from sqlalchemy.orm import selectinload
 
 from app.notices.models import (
@@ -27,7 +27,7 @@ class NoticeRepository:
         await self.db.refresh(notice)
         return notice
 
-    async def get_notice_by_id(self, notice_id: uuid.UUID) -> Optional[NoticeModel]:
+    async def get_notice_by_id(self, notice_id: uuid.UUID) -> NoticeModel | None:
         query = (
             select(NoticeModel)
             .where(NoticeModel.id == notice_id)
@@ -48,14 +48,14 @@ class NoticeRepository:
     async def list_active_notices_for_resident(
         self,
         society_id: uuid.UUID,
-        building_id: Optional[uuid.UUID] = None,
-        residency_type: Optional[str] = None,
-    ) -> List[NoticeModel]:
+        building_id: uuid.UUID | None = None,
+        residency_type: str | None = None,
+    ) -> list[NoticeModel]:
         """
         Fetches unexpired notices targeted to this resident:
         Ordered with pinned notices first, then newest published notices.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         query = (
             select(NoticeModel)
             .where(
@@ -67,7 +67,9 @@ class NoticeRepository:
         )
 
         # Audience segmentation filter
-        audience_conditions = [NoticeModel.target_audience == NoticeTargetAudience.ALL.value]
+        audience_conditions = [
+            NoticeModel.target_audience == NoticeTargetAudience.ALL.value
+        ]
         if building_id:
             audience_conditions.append(
                 and_(
@@ -78,11 +80,13 @@ class NoticeRepository:
         if residency_type:
             if "owner" in residency_type.lower():
                 audience_conditions.append(
-                    NoticeModel.target_audience == NoticeTargetAudience.OWNERS_ONLY.value
+                    NoticeModel.target_audience
+                    == NoticeTargetAudience.OWNERS_ONLY.value
                 )
             elif "tenant" in residency_type.lower():
                 audience_conditions.append(
-                    NoticeModel.target_audience == NoticeTargetAudience.TENANTS_ONLY.value
+                    NoticeModel.target_audience
+                    == NoticeTargetAudience.TENANTS_ONLY.value
                 )
 
         query = query.where(or_(*audience_conditions))
@@ -92,9 +96,9 @@ class NoticeRepository:
     async def list_all_notices_admin(
         self,
         society_id: uuid.UUID,
-        category: Optional[str] = None,
-        priority: Optional[str] = None,
-    ) -> List[NoticeModel]:
+        category: str | None = None,
+        priority: str | None = None,
+    ) -> list[NoticeModel]:
         """
         Admin query returning all active and archived notices for society.
         """
@@ -150,7 +154,7 @@ class NoticeRepository:
 
     async def list_read_receipts(
         self, notice_id: uuid.UUID, limit: int = 50
-    ) -> List[NoticeReadReceiptModel]:
+    ) -> list[NoticeReadReceiptModel]:
         query = (
             select(NoticeReadReceiptModel)
             .where(NoticeReadReceiptModel.notice_id == notice_id)

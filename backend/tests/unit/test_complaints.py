@@ -1,28 +1,27 @@
 import uuid
-import pytest
-from datetime import datetime, timezone, timedelta
-from fastapi import HTTPException
+from datetime import UTC, datetime, timedelta
 
+import pytest
+from app.authentication.models import UserModel
 from app.complaints.models import (
-    ComplaintTicketModel,
-    ComplaintCommentModel,
     ComplaintCategory,
-    ComplaintScope,
+    ComplaintCommentModel,
     ComplaintPriority,
+    ComplaintScope,
     ComplaintStatus,
+    ComplaintTicketModel,
 )
 from app.complaints.repository import ComplaintRepository
-from app.complaints.services.complaint_service import ComplaintService
 from app.complaints.schemas import (
-    ComplaintCreate,
     ComplaintAssignRequest,
-    ComplaintStatusUpdateRequest,
-    ComplaintResolveRequest,
     ComplaintCloseRequest,
-    ComplaintCommentCreate,
+    ComplaintCreate,
+    ComplaintResolveRequest,
+    ComplaintStatusUpdateRequest,
 )
-from app.societies.models import SocietyModel, BuildingModel, FloorModel, UnitModel
-from app.authentication.models import UserModel
+from app.complaints.services.complaint_service import ComplaintService
+from app.societies.models import BuildingModel, FloorModel, SocietyModel, UnitModel
+from fastapi import HTTPException
 
 
 @pytest.fixture
@@ -107,8 +106,11 @@ async def complaint_test_data(db_session):
 # Complaint Repository Tests
 # ============================================================================
 
+
 @pytest.mark.asyncio
-async def test_complaint_repository_lifecycle_and_metrics(db_session, complaint_test_data):
+async def test_complaint_repository_lifecycle_and_metrics(
+    db_session, complaint_test_data
+):
     repo = ComplaintRepository(db_session)
     data = complaint_test_data
 
@@ -124,7 +126,7 @@ async def test_complaint_repository_lifecycle_and_metrics(db_session, complaint_
         scope=ComplaintScope.PERSONAL_UNIT.value,
         priority=ComplaintPriority.P1_CRITICAL.value,
         status=ComplaintStatus.OPEN.value,
-        sla_deadline=datetime.now(timezone.utc) - timedelta(hours=2),  # Already breached SLA
+        sla_deadline=datetime.now(UTC) - timedelta(hours=2),  # Already breached SLA
     )
     saved1 = await repo.create_ticket(ticket1)
     assert saved1.id is not None
@@ -142,7 +144,7 @@ async def test_complaint_repository_lifecycle_and_metrics(db_session, complaint_
         scope=ComplaintScope.COMMON_AREA.value,
         priority=ComplaintPriority.P3_MEDIUM.value,
         status=ComplaintStatus.RESOLVED.value,
-        sla_deadline=datetime.now(timezone.utc) + timedelta(hours=40),
+        sla_deadline=datetime.now(UTC) + timedelta(hours=40),
         resident_rating=5,
     )
     await repo.create_ticket(ticket2)
@@ -196,6 +198,7 @@ async def test_complaint_repository_lifecycle_and_metrics(db_session, complaint_
 # Complaint Service Tests
 # ============================================================================
 
+
 @pytest.mark.asyncio
 async def test_complaint_service_sla_and_lifecycle(db_session, complaint_test_data):
     service = ComplaintService(db_session)
@@ -220,9 +223,12 @@ async def test_complaint_service_sla_and_lifecycle(db_session, complaint_test_da
     assert ticket_p1.ticket_number.startswith("TKT-")
 
     # Verify SLA deadline is ~4 hours from now
-    expected_sla = datetime.now(timezone.utc) + timedelta(hours=4)
+    expected_sla = datetime.now(UTC) + timedelta(hours=4)
     # Check difference within 60 seconds
-    assert abs((ticket_p1.sla_deadline.replace(tzinfo=timezone.utc) - expected_sla).total_seconds()) < 60
+    assert (
+        abs((ticket_p1.sla_deadline.replace(tzinfo=UTC) - expected_sla).total_seconds())
+        < 60
+    )
 
     # 2. Admin assigns ticket to technician
     assign_payload = ComplaintAssignRequest(
@@ -245,7 +251,9 @@ async def test_complaint_service_sla_and_lifecycle(db_session, complaint_test_da
         admin_user_id=data["admin"].user_id,
         society_id=data["society"].id,
         ticket_id=ticket_p1.id,
-        payload=ComplaintStatusUpdateRequest(status="in_progress", notes="Technician arrived on site"),
+        payload=ComplaintStatusUpdateRequest(
+            status="in_progress", notes="Technician arrived on site"
+        ),
     )
     assert in_prog.status == ComplaintStatus.IN_PROGRESS.value
 
@@ -297,7 +305,9 @@ async def test_complaint_service_validation_rules(db_session, complaint_test_dat
     ticket = await service.create_complaint(
         user_id=data["resident"].user_id,
         society_id=data["society"].id,
-        payload=ComplaintCreate(title="Tap loose", description="Tap is loose in kitchen"),
+        payload=ComplaintCreate(
+            title="Tap loose", description="Tap is loose in kitchen"
+        ),
     )
 
     # Closing an un-resolved ticket raises 400

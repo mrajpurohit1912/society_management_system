@@ -1,19 +1,17 @@
 import uuid
-import pytest
+from datetime import UTC
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from app.platform.repository import PlatformRepository
-from app.platform.services import PlatformAdminService
 from app.platform.schemas import (
-    RegisterSocietyLeadRequest,
-    UpdateSocietyLeadStatusRequest,
-    PlatformCreateSocietyRequest,
-    PlatformCreateSocietyFromLeadRequest,
-    PlatformCreateSubscriptionRequest,
     PlatformCreateAdminRequest,
+    PlatformCreateSocietyRequest,
+    PlatformCreateSubscriptionRequest,
+    RegisterSocietyLeadRequest,
 )
+from app.platform.services import PlatformAdminService
 from app.societies.models import SocietyLeadModel, SocietyModel, SubscriptionModel
-from app.authentication.models import UserModel, AuthCredentialModel
 
 
 @pytest.mark.asyncio
@@ -64,7 +62,7 @@ async def test_platform_repository_list_leads_with_filter(db_session):
     assert len(all_leads) >= 2
 
     contacted = await repo.list_leads(status_filter="contacted")
-    assert all(l.status == "contacted" for l in contacted)
+    assert all(lead.status == "contacted" for lead in contacted)
 
 
 @pytest.mark.asyncio
@@ -72,7 +70,8 @@ async def test_platform_repository_subscription(db_session):
     repo = PlatformRepository(db_session)
     society_id = uuid.uuid4()
     # Create society first to satisfy foreign key
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timedelta
+
     society = SocietyModel(
         id=society_id,
         name="Rep Society",
@@ -90,8 +89,8 @@ async def test_platform_repository_subscription(db_session):
         society_id=society_id,
         plan="PLATINUM",
         status="active",
-        start_date=datetime.now(timezone.utc),
-        expiry_date=datetime.now(timezone.utc) + timedelta(days=365),
+        start_date=datetime.now(UTC),
+        expiry_date=datetime.now(UTC) + timedelta(days=365),
         max_admins=10,
         max_storage_gb=50,
     )
@@ -132,7 +131,9 @@ async def test_platform_service_register_lead():
         city="Bengaluru",
     )
 
-    with patch("app.platform.services.EmailService.send_society_lead_confirmation") as mock_email:
+    with patch(
+        "app.platform.services.EmailService.send_society_lead_confirmation"
+    ) as mock_email:
         lead = await service.register_lead(payload)
         assert lead.organization_name == "Green Palms"
         mock_platform_repo.create_lead.assert_called_once()
@@ -172,7 +173,9 @@ async def test_platform_service_create_new_society_duplicate():
 async def test_platform_service_create_new_subscription_duplicate():
     mock_db = AsyncMock()
     mock_platform_repo = AsyncMock()
-    mock_platform_repo.get_subscription_by_society_id.return_value = MagicMock(id=uuid.uuid4())
+    mock_platform_repo.get_subscription_by_society_id.return_value = MagicMock(
+        id=uuid.uuid4()
+    )
 
     service = PlatformAdminService(
         db=mock_db,
@@ -187,7 +190,9 @@ async def test_platform_service_create_new_subscription_duplicate():
         max_storage_gb=10,
     )
 
-    with pytest.raises(ValueError, match="already has an active or existing subscription"):
+    with pytest.raises(
+        ValueError, match="already has an active or existing subscription"
+    ):
         await service.create_new_subscription(payload)
 
 

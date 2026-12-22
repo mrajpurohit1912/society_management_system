@@ -1,25 +1,26 @@
-import uuid
 import secrets
-from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
 import structlog
 from fastapi import HTTPException, status
 
-from app.complaints.services.base import BaseComplaintService
 from app.complaints.models import (
-    ComplaintTicketModel,
+    SLA_HOURS_MAP,
     ComplaintCommentModel,
     ComplaintStatus,
-    SLA_HOURS_MAP,
+    ComplaintTicketModel,
 )
 from app.complaints.schemas import (
-    ComplaintCreate,
     ComplaintAssignRequest,
-    ComplaintStatusUpdateRequest,
-    ComplaintResolveRequest,
     ComplaintCloseRequest,
     ComplaintCommentCreate,
+    ComplaintCreate,
+    ComplaintResolveRequest,
+    ComplaintStatusUpdateRequest,
 )
+from app.complaints.services.base import BaseComplaintService
 
 logger = structlog.get_logger(__name__)
 
@@ -43,7 +44,9 @@ class ComplaintService(BaseComplaintService):
 
         unit_id = payload.unit_id
         if not unit_id:
-            user_unit = await self.complaint_repo.get_user_unit_in_society(society_id, user_id)
+            user_unit = await self.complaint_repo.get_user_unit_in_society(
+                society_id, user_id
+            )
             if user_unit:
                 unit_id = user_unit.id
         else:
@@ -55,13 +58,13 @@ class ComplaintService(BaseComplaintService):
                 )
 
         # Generate unique human-readable ticket number (e.g., TKT-2026-F3A1)
-        current_year = datetime.now(timezone.utc).year
+        current_year = datetime.now(UTC).year
         unique_suffix = secrets.token_hex(3).upper()
         ticket_number = f"TKT-{current_year}-{unique_suffix}"
 
         # Calculate SLA deadline based on priority (P1: 4h, P2: 24h, P3: 48h, P4: 72h)
         sla_hours = SLA_HOURS_MAP.get(payload.priority, 48)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         sla_deadline = now + timedelta(hours=sla_hours)
 
         ticket = ComplaintTicketModel(
@@ -120,7 +123,7 @@ class ComplaintService(BaseComplaintService):
             ticket.assigned_vendor_phone = payload.assigned_vendor_phone
 
         ticket.status = ComplaintStatus.ASSIGNED.value
-        ticket.assigned_at = datetime.now(timezone.utc)
+        ticket.assigned_at = datetime.now(UTC)
 
         # Record assignment note as comment if provided
         if payload.notes:
@@ -166,7 +169,9 @@ class ComplaintService(BaseComplaintService):
             await self.complaint_repo.create_comment(comment)
 
         updated = await self.complaint_repo.update_ticket(ticket)
-        logger.info("complaints.status_updated", ticket_id=str(ticket.id), status=payload.status)
+        logger.info(
+            "complaints.status_updated", ticket_id=str(ticket.id), status=payload.status
+        )
         return updated
 
     async def resolve_complaint(
@@ -184,7 +189,7 @@ class ComplaintService(BaseComplaintService):
             )
 
         ticket.status = ComplaintStatus.RESOLVED.value
-        ticket.resolved_at = datetime.now(timezone.utc)
+        ticket.resolved_at = datetime.now(UTC)
         ticket.resolution_notes = payload.resolution_notes
         if payload.resolution_photos:
             ticket.resolution_photos = payload.resolution_photos
@@ -229,7 +234,7 @@ class ComplaintService(BaseComplaintService):
             )
 
         ticket.status = ComplaintStatus.CLOSED.value
-        ticket.closed_at = datetime.now(timezone.utc)
+        ticket.closed_at = datetime.now(UTC)
         ticket.resident_rating = payload.resident_rating
         ticket.resident_feedback = payload.resident_feedback
 
@@ -272,19 +277,24 @@ class ComplaintService(BaseComplaintService):
         return await self.complaint_repo.create_comment(comment)
 
     async def list_comments(
-        self, society_id: uuid.UUID, ticket_id: uuid.UUID, include_internal: bool = False
-    ) -> List[ComplaintCommentModel]:
+        self,
+        society_id: uuid.UUID,
+        ticket_id: uuid.UUID,
+        include_internal: bool = False,
+    ) -> list[ComplaintCommentModel]:
         ticket = await self.complaint_repo.get_ticket_by_id(ticket_id)
         if not ticket or ticket.society_id != society_id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Complaint ticket not found.",
             )
-        return await self.complaint_repo.list_comments(ticket_id, include_internal=include_internal)
+        return await self.complaint_repo.list_comments(
+            ticket_id, include_internal=include_internal
+        )
 
     async def get_complaint(
         self, society_id: uuid.UUID, ticket_id: uuid.UUID
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         ticket = await self.complaint_repo.get_ticket_by_id(ticket_id)
         if not ticket or ticket.society_id != society_id:
             raise HTTPException(
@@ -301,12 +311,12 @@ class ComplaintService(BaseComplaintService):
     async def list_complaints(
         self,
         society_id: uuid.UUID,
-        status_filter: Optional[str] = None,
-        priority: Optional[str] = None,
-        category: Optional[str] = None,
-        unit_id: Optional[uuid.UUID] = None,
-        assigned_to_user_id: Optional[uuid.UUID] = None,
-    ) -> List[Dict[str, Any]]:
+        status_filter: str | None = None,
+        priority: str | None = None,
+        category: str | None = None,
+        unit_id: uuid.UUID | None = None,
+        assigned_to_user_id: uuid.UUID | None = None,
+    ) -> list[dict[str, Any]]:
         tickets = await self.complaint_repo.list_tickets_by_society(
             society_id=society_id,
             status=status_filter,
@@ -315,46 +325,60 @@ class ComplaintService(BaseComplaintService):
             unit_id=unit_id,
             assigned_to_user_id=assigned_to_user_id,
         )
-        fallback_units: Dict[uuid.UUID, Any] = {}
+        fallback_units: dict[uuid.UUID, Any] = {}
         for t in tickets:
             if not t.unit and t.created_by_user_id not in fallback_units:
-                fallback_units[t.created_by_user_id] = await self.complaint_repo.get_user_unit_in_society(
+                fallback_units[
+                    t.created_by_user_id
+                ] = await self.complaint_repo.get_user_unit_in_society(
                     society_id, t.created_by_user_id
                 )
         return [
-            self._format_ticket(t, fallback_unit=fallback_units.get(t.created_by_user_id))
+            self._format_ticket(
+                t, fallback_unit=fallback_units.get(t.created_by_user_id)
+            )
             for t in tickets
         ]
 
     async def list_user_complaints(
-        self, society_id: uuid.UUID, user_id: uuid.UUID, status_filter: Optional[str] = None
-    ) -> List[Dict[str, Any]]:
+        self,
+        society_id: uuid.UUID,
+        user_id: uuid.UUID,
+        status_filter: str | None = None,
+    ) -> list[dict[str, Any]]:
         tickets = await self.complaint_repo.list_tickets_by_user(
             society_id=society_id, user_id=user_id, status=status_filter
         )
         user_unit = None
         if any(not t.unit for t in tickets):
-            user_unit = await self.complaint_repo.get_user_unit_in_society(society_id, user_id)
+            user_unit = await self.complaint_repo.get_user_unit_in_society(
+                society_id, user_id
+            )
         return [self._format_ticket(t, fallback_unit=user_unit) for t in tickets]
 
-    async def get_summary_metrics(self, society_id: uuid.UUID) -> Dict[str, Any]:
+    async def get_summary_metrics(self, society_id: uuid.UUID) -> dict[str, Any]:
         return await self.complaint_repo.get_summary_metrics(society_id)
 
     def _format_ticket(
-        self, ticket: ComplaintTicketModel, fallback_unit: Optional[Any] = None
-    ) -> Dict[str, Any]:
+        self, ticket: ComplaintTicketModel, fallback_unit: Any | None = None
+    ) -> dict[str, Any]:
         """Maps ticket to dictionary with calculated is_overdue SLA flag and resident/unit details."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         sla_deadline = ticket.sla_deadline
         if sla_deadline.tzinfo is None:
-            sla_deadline = sla_deadline.replace(tzinfo=timezone.utc)
+            sla_deadline = sla_deadline.replace(tzinfo=UTC)
 
         is_overdue = (
-            ticket.status not in (ComplaintStatus.RESOLVED.value, ComplaintStatus.CLOSED.value)
+            ticket.status
+            not in (ComplaintStatus.RESOLVED.value, ComplaintStatus.CLOSED.value)
             and now > sla_deadline
         )
 
-        comments_count = len(ticket.comments) if hasattr(ticket, "comments") and ticket.comments else 0
+        comments_count = (
+            len(ticket.comments)
+            if hasattr(ticket, "comments") and ticket.comments
+            else 0
+        )
 
         # Unit context
         unit_obj = ticket.unit or fallback_unit
@@ -384,13 +408,23 @@ class ComplaintService(BaseComplaintService):
         )
         creator_email = None
         creator_phone = None
-        if hasattr(ticket, "creator") and ticket.creator and hasattr(ticket.creator, "credentials") and ticket.creator.credentials:
+        if (
+            hasattr(ticket, "creator")
+            and ticket.creator
+            and hasattr(ticket.creator, "credentials")
+            and ticket.creator.credentials
+        ):
             for cred in ticket.creator.credentials:
-                if not creator_email and (cred.provider in ("email", "google") or "@" in cred.identifier):
+                if not creator_email and (
+                    cred.provider in ("email", "google") or "@" in cred.identifier
+                ):
                     creator_email = cred.identifier
                 elif not creator_phone and (
                     cred.provider == "phone"
-                    or (not "@" in cred.identifier and cred.identifier.replace("+", "").replace(" ", "").isdigit())
+                    or (
+                        "@" not in cred.identifier
+                        and cred.identifier.replace("+", "").replace(" ", "").isdigit()
+                    )
                 ):
                     creator_phone = cred.identifier
             if not creator_email and not creator_phone and ticket.creator.credentials:

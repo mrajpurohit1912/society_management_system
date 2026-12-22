@@ -1,5 +1,6 @@
 from app.core.providers.cache import AbstractCacheProvider, CacheProviderFactory
 
+
 # Clean Facade forwarding calls to the configured AbstractCacheProvider via CacheProviderFactory
 class RedisService:
     def __init__(self):

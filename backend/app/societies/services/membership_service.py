@@ -1,19 +1,18 @@
 import uuid
-from typing import List, Optional
-from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import HTTPException, status
-import structlog
-
 from datetime import datetime
+
+import structlog
 from app.core.email_service import EmailService
+from app.societies import services as services_pkg
 from app.societies.models import (
-    UserSocietyRoleModel,
-    UnitResidentModel,
     MembershipStatus,
     SocietyRole,
     SocietyStatus,
+    UnitResidentModel,
+    UserSocietyRoleModel,
 )
-from app.societies import services as services_pkg
+from fastapi import HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger(__name__)
 
@@ -28,13 +27,15 @@ class MembershipService:
         self,
         user_id: uuid.UUID,
         society_id: uuid.UUID,
-        unit_id: Optional[uuid.UUID] = None,
+        unit_id: uuid.UUID | None = None,
         role: str = SocietyRole.RESIDENT.value,
     ) -> UserSocietyRoleModel:
         # Verify society exists via repository
         society = await self.repo.get_society(society_id)
         if not society:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Society not found")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Society not found"
+            )
 
         # Verify society is not in setup mode
         if society.status == SocietyStatus.PENDING_SETUP.value:
@@ -47,7 +48,9 @@ class MembershipService:
         if unit_id:
             unit = await self.repo.get_unit(unit_id)
             if not unit:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unit not found")
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="Unit not found"
+                )
 
         # Check existing membership via repository
         existing = await self.repo.get_membership(society_id, user_id)
@@ -88,10 +91,14 @@ class MembershipService:
         )
         return membership
 
-    async def get_user_memberships(self, user_id: uuid.UUID) -> List[UserSocietyRoleModel]:
+    async def get_user_memberships(
+        self, user_id: uuid.UUID
+    ) -> list[UserSocietyRoleModel]:
         return await self.repo.list_user_memberships(user_id)
 
-    async def list_pending_requests(self, society_id: uuid.UUID) -> List[UserSocietyRoleModel]:
+    async def list_pending_requests(
+        self, society_id: uuid.UUID
+    ) -> list[UserSocietyRoleModel]:
         return await self.repo.list_pending_memberships(society_id)
 
     async def approve_membership(
@@ -99,7 +106,10 @@ class MembershipService:
     ) -> UserSocietyRoleModel:
         membership = await self.repo.get_membership_by_id(membership_id)
         if not membership:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membership request not found")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Membership request not found",
+            )
 
         society = await self.repo.get_society(membership.society_id)
         if society and society.status == SocietyStatus.PENDING_SETUP.value:
@@ -126,7 +136,9 @@ class MembershipService:
                 unit_obj.status = "occupied"
 
             # Check if resident link already exists; if not, create it
-            existing_link = await self.repo.get_resident_link(membership.unit_id, membership.user_id)
+            existing_link = await self.repo.get_resident_link(
+                membership.unit_id, membership.user_id
+            )
             if not existing_link:
                 res_link = UnitResidentModel(
                     unit_id=membership.unit_id,
@@ -150,18 +162,25 @@ class MembershipService:
                     unit_number=unit_number,
                 )
 
-        logger.info("membership.approved", membership_id=str(membership_id), user_id=str(membership.user_id))
+        logger.info(
+            "membership.approved",
+            membership_id=str(membership_id),
+            user_id=str(membership.user_id),
+        )
         return membership
 
     async def reject_membership(
         self,
         membership_id: uuid.UUID,
         approved_by_user_id: uuid.UUID,
-        reason: Optional[str] = None,
+        reason: str | None = None,
     ) -> UserSocietyRoleModel:
         membership = await self.repo.get_membership_by_id(membership_id)
         if not membership:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membership request not found")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Membership request not found",
+            )
 
         await self.repo.update_membership(
             membership,
@@ -182,5 +201,9 @@ class MembershipService:
                     reason=reason,
                 )
 
-        logger.info("membership.rejected", membership_id=str(membership_id), user_id=str(membership.user_id))
+        logger.info(
+            "membership.rejected",
+            membership_id=str(membership_id),
+            user_id=str(membership.user_id),
+        )
         return membership

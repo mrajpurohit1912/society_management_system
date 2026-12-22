@@ -2,29 +2,33 @@ import structlog
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
-from app.core.database import get_db_session
-from app.core.cache import RedisService
-from app.core.logging_context import set_logging_context
+from app.authentication.repository import UserRepository
 from app.authentication.schemas import (
-    ResidentSignupRequest,
-    VerifyEmailRequest,
     AdminActivateRequest,
+    AdminSignupRequest,
+    EmailPasswordSigninRequest,
+    EmailPasswordSignupRequest,
+    GoogleSigninRequest,
+    GoogleSignupRequest,
+    MobileOTPSigninRequest,
+    MobileOTPSignupRequest,
+    ResendVerificationRequest,
+    ResidentSignupRequest,
     UnifiedLoginRequest,
     UsernamePasswordSignupRequest,
-    EmailPasswordSignupRequest,
-    MobileOTPSignupRequest,
-    GoogleSignupRequest,
-    AdminSignupRequest,
     UsernameSigninRequest,
-    EmailPasswordSigninRequest,
-    MobileOTPSigninRequest,
-    GoogleSigninRequest,
-    ResendVerificationRequest,
+    VerifyEmailRequest,
 )
-from app.authentication.services import AuthFlowService, AuthOrchestratorService, LoginOrchestratorService
 from app.authentication.security import TokenService
-from app.authentication.repository import UserRepository
+from app.authentication.services import (
+    AuthFlowService,
+    AuthOrchestratorService,
+    LoginOrchestratorService,
+)
+from app.core.cache import RedisService
+from app.core.config import settings
+from app.core.database import get_db_session
+from app.core.logging_context import set_logging_context
 
 router = APIRouter(prefix="/auth", tags=["Authentication & User Onboarding"])
 logger = structlog.get_logger(__name__)
@@ -52,7 +56,7 @@ async def _handle_signup_and_issue_tokens(
     auth_service: AuthOrchestratorService,
 ) -> dict:
     """
-    Common helper executing the registration strategy inside an atomic database 
+    Common helper executing the registration strategy inside an atomic database
     transaction and configuring session cookies outside it.
     """
     strategy_name = type(payload).__name__
@@ -64,7 +68,9 @@ async def _handle_signup_and_issue_tokens(
             set_logging_context(user_id=user_id_str)
 
             # Generate refresh token details
-            raw_refresh, refresh_hash, expires_at = TokenService.create_refresh_token(user_id_str)
+            raw_refresh, refresh_hash, expires_at = TokenService.create_refresh_token(
+                user_id_str
+            )
 
             # Save refresh token hash in DB
             repo = UserRepository(db)
@@ -108,7 +114,7 @@ async def _handle_signup_and_issue_tokens(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
-        )
+        ) from e
 
 
 async def _handle_login_and_issue_tokens(
@@ -118,7 +124,7 @@ async def _handle_login_and_issue_tokens(
     login_service: LoginOrchestratorService,
 ) -> dict:
     """
-    Common helper executing the login strategy inside an atomic database 
+    Common helper executing the login strategy inside an atomic database
     transaction and configuring session cookies outside it.
     """
     strategy_name = type(payload).__name__
@@ -130,7 +136,9 @@ async def _handle_login_and_issue_tokens(
             set_logging_context(user_id=user_id_str)
 
             # Generate refresh token details
-            raw_refresh, refresh_hash, expires_at = TokenService.create_refresh_token(user_id_str)
+            raw_refresh, refresh_hash, expires_at = TokenService.create_refresh_token(
+                user_id_str
+            )
 
             # Save refresh token hash in DB
             repo = UserRepository(db)
@@ -174,10 +182,11 @@ async def _handle_login_and_issue_tokens(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
-        )
+        ) from e
 
 
 # --- Multi-strategy Signup Endpoints ---
+
 
 @router.post("/signup/username", status_code=status.HTTP_201_CREATED)
 async def signup_username(
@@ -246,6 +255,7 @@ async def signup_admin(
 
 # --- Multi-strategy Signin Endpoints ---
 
+
 @router.post("/login/username")
 async def login_username(
     payload: UsernameSigninRequest,
@@ -300,6 +310,7 @@ async def login_google(
 
 # --- Enterprise Onboarding & Flow Endpoints ---
 
+
 @router.post("/resident/signup", status_code=status.HTTP_201_CREATED)
 async def resident_signup(
     payload: ResidentSignupRequest,
@@ -331,7 +342,9 @@ async def resident_signup(
             },
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.post("/resend-verification")
@@ -344,7 +357,9 @@ async def resend_verification(
     """
     try:
         async with db.begin():
-            email_sent = await AuthFlowService.resend_verification_email(db, payload.email)
+            email_sent = await AuthFlowService.resend_verification_email(
+                db, payload.email
+            )
 
         if not email_sent:
             raise HTTPException(
@@ -358,8 +373,9 @@ async def resend_verification(
             "message": "A new verification email has been sent to your email address.",
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.post("/verify-email")
@@ -383,7 +399,9 @@ async def verify_email(
             },
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.post("/activate")
@@ -406,7 +424,9 @@ async def activate_admin(
             },
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.post("/login")
@@ -424,7 +444,9 @@ async def unified_login(
             res = await AuthFlowService.unified_login(db, payload)
 
             # Configure Refresh Token Cookie
-            raw_refresh, refresh_hash, expires_at = TokenService.create_refresh_token(res["user"]["user_id"])
+            raw_refresh, refresh_hash, expires_at = TokenService.create_refresh_token(
+                res["user"]["user_id"]
+            )
             repo = UserRepository(db)
             await repo.add_refresh_token(
                 user_id=res["user"]["user_id"],
@@ -447,4 +469,6 @@ async def unified_login(
             "data": res,
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)
+        ) from e

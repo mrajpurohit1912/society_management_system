@@ -1,28 +1,28 @@
 import uuid
-import pytest
-from datetime import datetime, timezone, timedelta
-from fastapi import HTTPException
+from datetime import UTC, datetime, timedelta
 
+import pytest
+from app.authentication.models import UserModel
+from app.societies.models import BuildingModel, FloorModel, SocietyModel, UnitModel
 from app.visitors.models import (
-    VisitorPassModel,
-    VisitorLogModel,
-    VisitorType,
-    VisitorPassStatus,
-    VisitorLogStatus,
     EntryType,
+    VisitorLogModel,
+    VisitorLogStatus,
+    VisitorPassModel,
+    VisitorPassStatus,
+    VisitorType,
 )
 from app.visitors.repository import VisitorRepository
-from app.visitors.services.pass_service import PassService
-from app.visitors.services.gatekeeper_service import GatekeeperService
 from app.visitors.schemas import (
-    VisitorPassCreate,
+    CheckOutRequest,
     PasscodeCheckInRequest,
     QRCheckInRequest,
     QuickCheckInRequest,
-    CheckOutRequest,
+    VisitorPassCreate,
 )
-from app.societies.models import SocietyModel, BuildingModel, FloorModel, UnitModel
-from app.authentication.models import UserModel
+from app.visitors.services.gatekeeper_service import GatekeeperService
+from app.visitors.services.pass_service import PassService
+from fastapi import HTTPException
 
 
 @pytest.fixture
@@ -96,6 +96,7 @@ async def visitor_test_data(db_session):
 # Visitor Repository Tests
 # ============================================================================
 
+
 @pytest.mark.asyncio
 async def test_repository_pass_lifecycle(db_session, visitor_test_data):
     repo = VisitorRepository(db_session)
@@ -110,8 +111,8 @@ async def test_repository_pass_lifecycle(db_session, visitor_test_data):
         visitor_type=VisitorType.GUEST.value,
         passcode="123456",
         qr_code_token="token_qr_abc12345",
-        valid_from=datetime.now(timezone.utc) - timedelta(hours=1),
-        valid_until=datetime.now(timezone.utc) + timedelta(hours=10),
+        valid_from=datetime.now(UTC) - timedelta(hours=1),
+        valid_until=datetime.now(UTC) + timedelta(hours=10),
         status=VisitorPassStatus.ACTIVE.value,
     )
     saved_pass = await repo.create_pass(pass_record)
@@ -169,7 +170,7 @@ async def test_repository_log_lifecycle_and_summary(db_session, visitor_test_dat
         company_name="Swiggy",
         gate_number="Gate 1",
         checked_in_by=data["guard"].user_id,
-        check_in_time=datetime.now(timezone.utc) - timedelta(hours=5),  # Overstay > 4h
+        check_in_time=datetime.now(UTC) - timedelta(hours=5),  # Overstay > 4h
     )
     saved_log1 = await repo.create_log(log1)
     assert saved_log1.id is not None
@@ -187,7 +188,7 @@ async def test_repository_log_lifecycle_and_summary(db_session, visitor_test_dat
         company_name="Uber",
         gate_number="Gate 2",
         checked_in_by=data["guard"].user_id,
-        check_in_time=datetime.now(timezone.utc) - timedelta(minutes=30),
+        check_in_time=datetime.now(UTC) - timedelta(minutes=30),
     )
     await repo.create_log(log2)
 
@@ -210,7 +211,7 @@ async def test_repository_log_lifecycle_and_summary(db_session, visitor_test_dat
 
     # Checkout log1
     saved_log1.status = VisitorLogStatus.CHECKED_OUT.value
-    saved_log1.check_out_time = datetime.now(timezone.utc)
+    saved_log1.check_out_time = datetime.now(UTC)
     saved_log1.checked_out_by = data["guard"].user_id
     await repo.update_log(saved_log1)
 
@@ -223,6 +224,7 @@ async def test_repository_log_lifecycle_and_summary(db_session, visitor_test_dat
 # ============================================================================
 # PassService Tests
 # ============================================================================
+
 
 @pytest.mark.asyncio
 async def test_pass_service_create_and_revoke(db_session, visitor_test_data):
@@ -301,6 +303,7 @@ async def test_pass_service_validation_errors(db_session, visitor_test_data):
 # ============================================================================
 # GatekeeperService Tests
 # ============================================================================
+
 
 @pytest.mark.asyncio
 async def test_gatekeeper_passcode_and_qr_checkin(db_session, visitor_test_data):
@@ -427,6 +430,7 @@ async def test_pass_service_auto_resolve_unit(db_session, visitor_test_data):
 
     # Link resident to unit in membership
     from app.societies.models import UserSocietyRoleModel
+
     mem = UserSocietyRoleModel(
         user_id=data["resident"].user_id,
         society_id=data["society"].id,

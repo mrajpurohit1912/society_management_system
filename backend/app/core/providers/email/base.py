@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Optional
+
 
 class AbstractEmailProvider(ABC):
     """
@@ -13,26 +13,36 @@ class AbstractEmailProvider(ABC):
         pass
 
     @abstractmethod
-    def send_resident_verification_email(self, to_email: str, name: str, token: str) -> bool:
+    def send_resident_verification_email(
+        self, to_email: str, name: str, token: str
+    ) -> bool:
         """Domain notification for resident verification."""
         pass
 
     @abstractmethod
-    def send_admin_activation_email(self, to_email: str, name: str, society_name: str, token: str) -> bool:
+    def send_admin_activation_email(
+        self, to_email: str, name: str, society_name: str, token: str
+    ) -> bool:
         """Domain notification for admin set-password activation."""
         pass
 
     @abstractmethod
-    def send_membership_approval_email(self, to_email: str, name: str, society_name: str, unit_number: str) -> bool:
+    def send_membership_approval_email(
+        self, to_email: str, name: str, society_name: str, unit_number: str
+    ) -> bool:
         """Domain notification for resident membership approval."""
         pass
 
     @abstractmethod
-    def send_membership_rejection_email(self, to_email: str, name: str, society_name: str, reason: Optional[str] = None) -> bool:
+    def send_membership_rejection_email(
+        self, to_email: str, name: str, society_name: str, reason: str | None = None
+    ) -> bool:
         """Domain notification for resident membership rejection."""
         pass
 
     @abstractmethod
-    def send_society_lead_confirmation(self, to_email: str, contact_name: str, org_name: str) -> bool:
+    def send_society_lead_confirmation(
+        self, to_email: str, contact_name: str, org_name: str
+    ) -> bool:
         """Domain notification for public lead submission receipt."""
         pass

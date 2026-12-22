@@ -1,9 +1,8 @@
-from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.authentication.repository import UserRepository
 from app.notices.repository import NoticeRepository
 from app.societies.repository import SocietyRepository
-from app.authentication.repository import UserRepository
 
 
 class BaseNoticeService:
@@ -14,9 +13,9 @@ class BaseNoticeService:
     def __init__(
         self,
         db: AsyncSession,
-        notice_repo: Optional[NoticeRepository] = None,
-        society_repo: Optional[SocietyRepository] = None,
-        user_repo: Optional[UserRepository] = None,
+        notice_repo: NoticeRepository | None = None,
+        society_repo: SocietyRepository | None = None,
+        user_repo: UserRepository | None = None,
     ):
         self.db = db
         self.notice_repo = notice_repo or NoticeRepository(db)

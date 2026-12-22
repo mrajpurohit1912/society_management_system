@@ -1,22 +1,23 @@
 import uuid
-from typing import Optional
+
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, status, Body
-from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db_session
+from app.platform.repository import PlatformRepository
 from app.platform.schemas import (
+    PlatformCreateAdminRequest,
+    PlatformCreateSocietyFromLeadRequest,
+    PlatformCreateSocietyRequest,
+    PlatformCreateSubscriptionRequest,
     RegisterSocietyLeadRequest,
     UpdateSocietyLeadStatusRequest,
-    PlatformCreateSocietyRequest,
-    PlatformCreateSocietyFromLeadRequest,
-    PlatformCreateSubscriptionRequest,
-    PlatformCreateAdminRequest,
 )
 from app.platform.services import PlatformAdminService
-from app.platform.repository import PlatformRepository
+from fastapi import APIRouter, Body, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["Platform & Lead Management"])
 logger = structlog.get_logger(__name__)
+
 
 @router.post("/register-society", status_code=status.HTTP_201_CREATED)
 async def register_society_lead(
@@ -37,16 +38,18 @@ async def register_society_lead(
                 "lead_id": str(lead.id),
                 "organization_name": lead.organization_name,
                 "status": lead.status,
-            }
+            },
         }
     except Exception as e:
         logger.exception("platform.register_lead_failed", error=str(e))
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.get("/platform/leads")
 async def list_platform_leads(
-    status: Optional[str] = None,
+    status: str | None = None,
     db: AsyncSession = Depends(get_db_session),
 ):
     """
@@ -71,7 +74,7 @@ async def list_platform_leads(
                 "created_at": lead.created_at.isoformat() if lead.created_at else None,
             }
             for lead in leads
-        ]
+        ],
     }
 
 
@@ -99,10 +102,10 @@ async def get_platform_lead_details(
                 "comments": lead.comments,
                 "status": lead.status,
                 "created_at": lead.created_at.isoformat() if lead.created_at else None,
-            }
+            },
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.patch("/platform/leads/{lead_id}")
@@ -116,7 +119,9 @@ async def update_platform_lead_status(
     """
     try:
         async with db.begin():
-            lead = await PlatformAdminService.update_society_lead_status(db, lead_id, payload)
+            lead = await PlatformAdminService.update_society_lead_status(
+                db, lead_id, payload
+            )
         return {
             "success": True,
             "message": "Lead status updated successfully",
@@ -124,10 +129,10 @@ async def update_platform_lead_status(
                 "lead_id": str(lead.id),
                 "organization_name": lead.organization_name,
                 "status": lead.status,
-            }
+            },
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.get("/platform/leads/{lead_id}/activation")
@@ -141,12 +146,11 @@ async def get_platform_lead_activation_details(
     try:
         async with db.begin():
             res = await PlatformAdminService.get_admin_activation_token(db, lead_id)
-        return {
-            "success": True,
-            "data": res
-        }
+        return {"success": True, "data": res}
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.post("/platform/leads/{lead_id}/resend-activation")
@@ -163,10 +167,12 @@ async def resend_platform_lead_activation_email(
         return {
             "success": True,
             "message": "Activation email re-dispatched and link retrieved successfully.",
-            "data": res
+            "data": res,
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.post("/platform/societies", status_code=status.HTTP_201_CREATED)
@@ -187,16 +193,20 @@ async def platform_create_society(
                 "society_id": str(society.id),
                 "name": society.name,
                 "registration_no": society.registration_no,
-            }
+            },
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
-@router.post("/platform/societies/from-lead/{lead_id}", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/platform/societies/from-lead/{lead_id}", status_code=status.HTTP_201_CREATED
+)
 async def platform_create_society_from_lead(
     lead_id: uuid.UUID,
-    payload: Optional[PlatformCreateSocietyFromLeadRequest] = Body(None),
+    payload: PlatformCreateSocietyFromLeadRequest | None = Body(None),
     db: AsyncSession = Depends(get_db_session),
 ):
     """
@@ -205,7 +215,13 @@ async def platform_create_society_from_lead(
     """
     try:
         async with db.begin():
-            society, subscription, admin_res = await PlatformAdminService.create_society_from_lead(db, lead_id, payload)
+            (
+                society,
+                subscription,
+                admin_res,
+            ) = await PlatformAdminService.create_society_from_lead(
+                db, lead_id, payload
+            )
         return {
             "success": True,
             "message": "Society, Subscription, and Primary Admin successfully provisioned from Lead! Activation email dispatched via Resend.",
@@ -218,13 +234,17 @@ async def platform_create_society_from_lead(
                 "admin_user_id": admin_res["user_id"],
                 "admin_email": admin_res["email"],
                 "activation_token": admin_res["activation_token"],
-            }
+            },
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
     except Exception as e:
         logger.exception("platform.create_society_from_lead_failed", error=str(e))
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.post("/platform/subscriptions", status_code=status.HTTP_201_CREATED)
@@ -247,10 +267,12 @@ async def platform_create_subscription(
                 "plan": subscription.plan,
                 "status": subscription.status,
                 "expiry_date": subscription.expiry_date.isoformat(),
-            }
+            },
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.post("/platform/admins", status_code=status.HTTP_201_CREATED)
@@ -268,10 +290,12 @@ async def platform_create_admin(
         return {
             "success": True,
             "message": "Primary Society Admin provisioned. Activation email sent via Resend.",
-            "data": res
+            "data": res,
         }
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.get("/platform/dashboard")
@@ -287,4 +311,3 @@ async def platform_dashboard(
         "success": True,
         "data": metrics,
     }
-

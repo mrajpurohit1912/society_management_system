@@ -1,10 +1,12 @@
 import redis.asyncio as redis
 from app.core.providers.cache.base import AbstractCacheProvider
 
+
 class RedisCacheProvider(AbstractCacheProvider):
     """
     Concrete Strategy Adapter for Redis Client.
     """
+
     def __init__(self, redis_url: str):
         self.redis_url = redis_url
         self.client = redis.from_url(redis_url, decode_responses=True)

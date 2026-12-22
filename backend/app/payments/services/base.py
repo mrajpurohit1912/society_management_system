@@ -1,9 +1,7 @@
-from typing import Optional
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from app.authentication.repository import UserRepository
 from app.payments.repository import PaymentRepository
 from app.societies.repository import SocietyRepository
-from app.authentication.repository import UserRepository
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class BasePaymentService:
@@ -14,9 +12,9 @@ class BasePaymentService:
     def __init__(
         self,
         db: AsyncSession,
-        payment_repo: Optional[PaymentRepository] = None,
-        society_repo: Optional[SocietyRepository] = None,
-        user_repo: Optional[UserRepository] = None,
+        payment_repo: PaymentRepository | None = None,
+        society_repo: SocietyRepository | None = None,
+        user_repo: UserRepository | None = None,
     ):
         self.db = db
         self.payment_repo = payment_repo or PaymentRepository(db)

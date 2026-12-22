@@ -1,14 +1,15 @@
 import uuid
-from typing import List
-from fastapi import HTTPException, status
 
 from app.societies.models import VehicleModel
 from app.societies.schemas import VehicleRegister
 from app.societies.services.base import BaseSocietyService
+from fastapi import HTTPException, status
 
 
 class VehicleService(BaseSocietyService):
-    async def register_vehicle(self, unit_id: uuid.UUID, data: VehicleRegister) -> VehicleModel:
+    async def register_vehicle(
+        self, unit_id: uuid.UUID, data: VehicleRegister
+    ) -> VehicleModel:
         unit = await self.repo.get_unit(unit_id)
         if not unit:
             raise HTTPException(
@@ -42,5 +43,5 @@ class VehicleService(BaseSocietyService):
             )
         return vehicle
 
-    async def list_vehicles(self, unit_id: uuid.UUID) -> List[VehicleModel]:
+    async def list_vehicles(self, unit_id: uuid.UUID) -> list[VehicleModel]:
         return await self.repo.list_vehicles(unit_id)

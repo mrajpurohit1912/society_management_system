@@ -1,24 +1,23 @@
 import uuid
-from typing import Optional, List, Dict, Any
-import structlog
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db_session
+import structlog
 from app.authentication.dependencies import get_current_user, require_society_admin
 from app.authentication.models import UserModel
+from app.core.database import get_db_session
+from app.payments.routes.common import safe_transaction
 from app.payments.schemas import (
     InitiateOnlinePaymentRequest,
     InitiateOnlinePaymentResponse,
-    VerifyOnlinePaymentRequest,
-    SubmitOfflinePaymentRequest,
-    ReviewOfflinePaymentRequest,
     PaymentResponse,
     ReceiptResponse,
+    ReviewOfflinePaymentRequest,
     SocietyCollectionSummary,
+    SubmitOfflinePaymentRequest,
+    VerifyOnlinePaymentRequest,
 )
 from app.payments.services.transaction_service import TransactionService
-from app.payments.routes.common import safe_transaction
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["Payment Transactions & Receipts"])
 logger = structlog.get_logger(__name__)
@@ -104,7 +103,7 @@ async def submit_offline_payment(
 
 @router.get(
     "/societies/{society_id}/payments/pending-approval",
-    response_model=List[PaymentResponse],
+    response_model=list[PaymentResponse],
 )
 async def list_pending_offline_payments(
     society_id: uuid.UUID,

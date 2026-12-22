@@ -1,14 +1,14 @@
-from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.authentication.models import UserModel
-from app.authentication.schemas import (
-    EmailPasswordSignupRequest,
-    EmailPasswordSigninRequest,
-)
 from app.authentication.repository import UserRepository
+from app.authentication.schemas import (
+    EmailPasswordSigninRequest,
+    EmailPasswordSignupRequest,
+)
 from app.authentication.security import PasswordHasher
-from app.authentication.strategies.base import SignupStrategy, SigninStrategy
+from app.authentication.strategies.base import SigninStrategy, SignupStrategy
 
 logger = structlog.get_logger(__name__)
 
@@ -18,7 +18,9 @@ class EmailPasswordStrategy(SignupStrategy[EmailPasswordSignupRequest]):
     Strategy for local registration using an Email and Password.
     """
 
-    async def signup(self, db: AsyncSession, payload: EmailPasswordSignupRequest) -> UserModel:
+    async def signup(
+        self, db: AsyncSession, payload: EmailPasswordSignupRequest
+    ) -> UserModel:
         repo = UserRepository(db)
 
         # 1. Check if email is already in use
@@ -51,23 +53,35 @@ class EmailPasswordSigninStrategy(SigninStrategy[EmailPasswordSigninRequest]):
     Strategy for local authentication using an Email and Password.
     """
 
-    async def signin(self, db: AsyncSession, payload: EmailPasswordSigninRequest) -> UserModel:
+    async def signin(
+        self, db: AsyncSession, payload: EmailPasswordSigninRequest
+    ) -> UserModel:
         repo = UserRepository(db)
         logger.info("strategy.email_signin_attempt", email=payload.email)
 
-        result = await repo.get_user_by_credential(provider="email", identifier=payload.email)
+        result = await repo.get_user_by_credential(
+            provider="email", identifier=payload.email
+        )
         if not result:
-            logger.warning("strategy.email_signin_failed_missing_user", email=payload.email)
+            logger.warning(
+                "strategy.email_signin_failed_missing_user", email=payload.email
+            )
             raise ValueError("Invalid email or password")
 
         user, credential = result
         if not credential.password_hash:
-            logger.warning("strategy.email_signin_failed_missing_hash", email=payload.email)
+            logger.warning(
+                "strategy.email_signin_failed_missing_hash", email=payload.email
+            )
             raise ValueError("Invalid email or password")
 
-        is_valid = PasswordHasher.verify_password(payload.password, credential.password_hash)
+        is_valid = PasswordHasher.verify_password(
+            payload.password, credential.password_hash
+        )
         if not is_valid:
-            logger.warning("strategy.email_signin_failed_bad_password", email=payload.email)
+            logger.warning(
+                "strategy.email_signin_failed_bad_password", email=payload.email
+            )
             raise ValueError("Invalid email or password")
 
         return user

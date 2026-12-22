@@ -1,10 +1,9 @@
 import uuid
-from typing import Optional, List, Dict, Any
+
+from app.authentication.models import UserModel
+from app.societies.models import SocietyLeadModel, SocietyModel, SubscriptionModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.societies.models import SocietyLeadModel, SubscriptionModel, SocietyModel
-from app.authentication.models import UserModel
 
 
 class PlatformRepository:
@@ -22,7 +21,9 @@ class PlatformRepository:
         await self.db.flush()
         return lead
 
-    async def list_leads(self, status_filter: Optional[str] = None) -> List[SocietyLeadModel]:
+    async def list_leads(
+        self, status_filter: str | None = None
+    ) -> list[SocietyLeadModel]:
         """Fetch leads ordered by creation date descending, with optional status filter."""
         stmt = select(SocietyLeadModel).order_by(SocietyLeadModel.created_at.desc())
         if status_filter:
@@ -30,7 +31,7 @@ class PlatformRepository:
         res = await self.db.execute(stmt)
         return list(res.scalars().all())
 
-    async def get_lead_by_id(self, lead_id: uuid.UUID) -> Optional[SocietyLeadModel]:
+    async def get_lead_by_id(self, lead_id: uuid.UUID) -> SocietyLeadModel | None:
         """Fetch a specific society lead by ID."""
         stmt = select(SocietyLeadModel).where(SocietyLeadModel.id == lead_id)
         res = await self.db.execute(stmt)
@@ -41,23 +42,31 @@ class PlatformRepository:
         await self.db.flush()
         return lead
 
-    async def create_subscription(self, subscription: SubscriptionModel) -> SubscriptionModel:
+    async def create_subscription(
+        self, subscription: SubscriptionModel
+    ) -> SubscriptionModel:
         """Persist a new society subscription."""
         self.db.add(subscription)
         await self.db.flush()
         return subscription
 
-    async def get_subscription_by_society_id(self, society_id: uuid.UUID) -> Optional[SubscriptionModel]:
+    async def get_subscription_by_society_id(
+        self, society_id: uuid.UUID
+    ) -> SubscriptionModel | None:
         """Fetch subscription record for a society."""
-        stmt = select(SubscriptionModel).where(SubscriptionModel.society_id == society_id)
+        stmt = select(SubscriptionModel).where(
+            SubscriptionModel.society_id == society_id
+        )
         res = await self.db.execute(stmt)
         return res.scalar_one_or_none()
 
-    async def get_dashboard_metrics(self) -> Dict[str, int]:
+    async def get_dashboard_metrics(self) -> dict[str, int]:
         """Compute high-level platform aggregate metrics."""
         soc_count = await self.db.scalar(select(func.count(SocietyModel.id)))
         sub_count = await self.db.scalar(
-            select(func.count(SubscriptionModel.id)).where(SubscriptionModel.status == "active")
+            select(func.count(SubscriptionModel.id)).where(
+                SubscriptionModel.status == "active"
+            )
         )
         user_count = await self.db.scalar(select(func.count(UserModel.user_id)))
         lead_count = await self.db.scalar(select(func.count(SocietyLeadModel.id)))

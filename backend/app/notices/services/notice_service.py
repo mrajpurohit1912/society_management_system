@@ -1,20 +1,18 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 import structlog
 from fastapi import HTTPException, status
 
-from app.notices.services.base import BaseNoticeService
 from app.notices.models import (
     NoticeModel,
     NoticeReadReceiptModel,
-    NoticeTargetAudience,
 )
 from app.notices.schemas import (
     NoticeCreate,
     NoticeUpdate,
-    NoticeResponse,
 )
+from app.notices.services.base import BaseNoticeService
 
 logger = structlog.get_logger(__name__)
 
@@ -120,8 +118,11 @@ class NoticeService(BaseNoticeService):
         logger.info("notices.deleted", notice_id=str(notice_id))
 
     async def get_notice(
-        self, society_id: uuid.UUID, notice_id: uuid.UUID, current_user_id: Optional[uuid.UUID] = None
-    ) -> Dict[str, Any]:
+        self,
+        society_id: uuid.UUID,
+        notice_id: uuid.UUID,
+        current_user_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
         notice = await self.notice_repo.get_notice_by_id(notice_id)
         if not notice or notice.society_id != society_id:
             raise HTTPException(
@@ -140,7 +141,7 @@ class NoticeService(BaseNoticeService):
 
     async def list_active_notices_for_user(
         self, society_id: uuid.UUID, user_id: uuid.UUID
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Lists active notices targeted to this user (society-wide, or building-specific).
         """
@@ -164,23 +165,37 @@ class NoticeService(BaseNoticeService):
 
         results = []
         for n in notices:
-            read_count = len(n.read_receipts) if hasattr(n, "read_receipts") and n.read_receipts else 0
-            is_read = any(r.user_id == user_id for r in n.read_receipts) if hasattr(n, "read_receipts") and n.read_receipts else False
-            results.append(self._format_notice(n, read_count=read_count, is_read=is_read))
+            read_count = (
+                len(n.read_receipts)
+                if hasattr(n, "read_receipts") and n.read_receipts
+                else 0
+            )
+            is_read = (
+                any(r.user_id == user_id for r in n.read_receipts)
+                if hasattr(n, "read_receipts") and n.read_receipts
+                else False
+            )
+            results.append(
+                self._format_notice(n, read_count=read_count, is_read=is_read)
+            )
         return results
 
     async def list_all_notices_admin(
         self,
         society_id: uuid.UUID,
-        category: Optional[str] = None,
-        priority: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
+        category: str | None = None,
+        priority: str | None = None,
+    ) -> list[dict[str, Any]]:
         notices = await self.notice_repo.list_all_notices_admin(
             society_id=society_id, category=category, priority=priority
         )
         results = []
         for n in notices:
-            read_count = len(n.read_receipts) if hasattr(n, "read_receipts") and n.read_receipts else 0
+            read_count = (
+                len(n.read_receipts)
+                if hasattr(n, "read_receipts") and n.read_receipts
+                else 0
+            )
             results.append(self._format_notice(n, read_count=read_count, is_read=False))
         return results
 
@@ -197,7 +212,7 @@ class NoticeService(BaseNoticeService):
 
     async def get_notice_stats(
         self, society_id: uuid.UUID, notice_id: uuid.UUID
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         notice = await self.notice_repo.get_notice_by_id(notice_id)
         if not notice or notice.society_id != society_id:
             raise HTTPException(
@@ -217,7 +232,7 @@ class NoticeService(BaseNoticeService):
 
     def _format_notice(
         self, notice: NoticeModel, read_count: int = 0, is_read: bool = False
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return {
             "id": notice.id,
             "society_id": notice.society_id,

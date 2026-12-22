@@ -1,9 +1,9 @@
-from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.authentication.models import UserModel
-from app.authentication.schemas import AdminSignupRequest
 from app.authentication.repository import UserRepository
+from app.authentication.schemas import AdminSignupRequest
 from app.authentication.security import PasswordHasher
 from app.authentication.strategies.base import SignupStrategy
 

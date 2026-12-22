@@ -1,21 +1,24 @@
 import uuid
-from typing import Optional, List
+
 import structlog
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db_session
-from app.authentication.dependencies import require_society_member, require_society_admin
+from app.authentication.dependencies import (
+    require_society_admin,
+    require_society_member,
+)
 from app.authentication.models import UserModel
+from app.core.database import get_db_session
+from app.notices.routes.common import safe_transaction
 from app.notices.schemas import (
     NoticeCreate,
-    NoticeUpdate,
-    NoticeResponse,
     NoticeReadReceiptResponse,
+    NoticeResponse,
     NoticeStatsResponse,
+    NoticeUpdate,
 )
 from app.notices.services.notice_service import NoticeService
-from app.notices.routes.common import safe_transaction
 
 router = APIRouter(tags=["Notice Board & Communications"])
 logger = structlog.get_logger(__name__)
@@ -47,7 +50,7 @@ async def publish_notice(
 
 @router.get(
     "/societies/{society_id}/notices",
-    response_model=List[NoticeResponse],
+    response_model=list[NoticeResponse],
 )
 async def list_active_notices(
     society_id: uuid.UUID,
@@ -65,12 +68,12 @@ async def list_active_notices(
 
 @router.get(
     "/societies/{society_id}/notices/admin",
-    response_model=List[NoticeResponse],
+    response_model=list[NoticeResponse],
 )
 async def list_all_notices_admin(
     society_id: uuid.UUID,
-    category: Optional[str] = None,
-    priority: Optional[str] = None,
+    category: str | None = None,
+    priority: str | None = None,
     db: AsyncSession = Depends(get_db_session),
     current_user: UserModel = Depends(require_society_admin),
 ):

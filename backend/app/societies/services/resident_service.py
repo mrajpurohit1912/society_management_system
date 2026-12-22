@@ -1,11 +1,10 @@
 import uuid
-from typing import List
-from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import HTTPException, status
 
+from app.societies import services as services_pkg
 from app.societies.models import UnitResidentModel
 from app.societies.schemas import ResidentAssign
-from app.societies import services as services_pkg
+from fastapi import HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class ResidentService:
@@ -14,7 +13,9 @@ class ResidentService:
         self.repo = services_pkg.SocietyRepository(db)
         self.user_repo = services_pkg.UserRepository(db)
 
-    async def assign_resident(self, unit_id: uuid.UUID, data: ResidentAssign) -> UnitResidentModel:
+    async def assign_resident(
+        self, unit_id: uuid.UUID, data: ResidentAssign
+    ) -> UnitResidentModel:
         unit = await self.repo.get_unit(unit_id)
         if not unit:
             raise HTTPException(
@@ -47,5 +48,5 @@ class ResidentService:
             )
         return resident
 
-    async def list_residents(self, unit_id: uuid.UUID) -> List[UnitResidentModel]:
+    async def list_residents(self, unit_id: uuid.UUID) -> list[UnitResidentModel]:
         return await self.repo.list_residents(unit_id)
