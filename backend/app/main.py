@@ -1,52 +1,57 @@
-import uuid
+import os
 import time
-import structlog
+import uuid
 from contextlib import asynccontextmanager
+
+import structlog
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-
-import os
 from opentelemetry import trace
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
-from opentelemetry.sdk.resources import Resource, SERVICE_NAME
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor    
-
-from app.core.config import settings
-from app.core.database import engine, Base
-from app.core.logging_config import setup_logging
-from app.core.logging_context import set_logging_context, clear_logging_context
+from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+from opentelemetry.sdk.resources import SERVICE_NAME, Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from sqlalchemy import text
 
 # Ensure all SQLAlchemy models are imported for metadata registration
 import app.authentication.models  # noqa
-import app.societies.models       # noqa
-import app.payments.models        # noqa
-import app.visitors.models        # noqa
-import app.complaints.models      # noqa
-import app.notices.models         # noqa
-
+import app.complaints.models  # noqa
+import app.notices.models  # noqa
+import app.payments.models  # noqa
+import app.societies.models  # noqa
+import app.visitors.models  # noqa
 from app.authentication.routes import router as auth_router
-from app.societies.routes import router as societies_router
-from app.platform.routes import router as platform_router
-from app.payments.routes import router as payments_router
-from app.visitors.routes import router as visitors_router
 from app.complaints.routes import router as complaints_router
+from app.core.config import settings
+from app.core.database import Base, engine
+from app.core.logging_config import setup_logging
+from app.core.logging_context import clear_logging_context, set_logging_context
 from app.notices.routes import router as notices_router
+from app.payments.routes import router as payments_router
+from app.platform.routes import router as platform_router
+from app.societies.routes import router as societies_router
+from app.visitors.routes import router as visitors_router
 
 # Initialize structured logging
 setup_logging(env=settings.ENV, log_level=settings.LOG_LEVEL)
 logger = structlog.get_logger(__name__)
 
-                                                                                                                                               
+
 # OpenTelemetry Distributed Tracing Setup
-otel_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318/v1/traces")
-resource = Resource.create({SERVICE_NAME: "society-backend"})
-provider = TracerProvider(resource=resource)
-processor = BatchSpanProcessor(OTLPSpanExporter(endpoint=otel_endpoint))
-provider.add_span_processor(processor)
-trace.set_tracer_provider(provider)
+otel_enabled = os.getenv("OTEL_ENABLED", "false").lower() == "true"
+otel_provider: TracerProvider | None = None
+if otel_enabled:
+    otel_endpoint = os.getenv(
+        "OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318/v1/traces"
+    )
+    resource = Resource.create({SERVICE_NAME: "society-backend"})
+    otel_provider = TracerProvider(resource=resource)
+    processor = BatchSpanProcessor(OTLPSpanExporter(endpoint=otel_endpoint))
+    otel_provider.add_span_processor(processor)
+    trace.set_tracer_provider(otel_provider)
+
 
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI):
@@ -64,6 +69,9 @@ async def lifespan(app_instance: FastAPI):
         except Exception as e:
             logger.exception("startup.database_schema_sync_failed", error=str(e))
     yield
+    if otel_provider is not None:
+        otel_provider.shutdown()
+
 
 # Initialize modern FastAPI app with OpenAPI configurations & lifespan
 app = FastAPI(
@@ -73,19 +81,25 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-FastAPIInstrumentor.instrument_app(app)
-SQLAlchemyInstrumentor().instrument(engine=engine.sync_engine)    
+if otel_enabled:
+    FastAPIInstrumentor.instrument_app(app, excluded_urls="/health,/metrics")
+    SQLAlchemyInstrumentor().instrument(engine=engine.sync_engine)
+
 
 @app.middleware("http")
 async def logging_middleware(request: Request, call_next):
     clear_logging_context()
-    correlation_id = request.headers.get("X-Correlation-ID") or request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    correlation_id = (
+        request.headers.get("X-Correlation-ID")
+        or request.headers.get("X-Request-ID")
+        or str(uuid.uuid4())
+    )
     client_ip = request.client.host if request.client else "unknown"
     set_logging_context(
         correlation_id=correlation_id,
         method=request.method,
         path=request.url.path,
-        client_ip=client_ip
+        client_ip=client_ip,
     )
 
     logger.info("request.started", query_params=str(request.query_params))
@@ -98,17 +112,16 @@ async def logging_middleware(request: Request, call_next):
         logger.info(
             "request.finished",
             status_code=response.status_code,
-            duration_ms=round(duration_ms, 2)
+            duration_ms=round(duration_ms, 2),
         )
         return response
     except Exception as exc:
         duration_ms = (time.perf_counter() - start_time) * 1000
         logger.exception(
-            "request.failed",
-            error=str(exc),
-            duration_ms=round(duration_ms, 2)
+            "request.failed", error=str(exc), duration_ms=round(duration_ms, 2)
         )
         raise exc
+
 
 origins = [
     "http://localhost:3000",
@@ -119,7 +132,9 @@ origins = [
 
 allowed_origins_env = settings.ALLOWED_ORIGINS
 if allowed_origins_env:
-    origins.extend([origin.strip() for origin in allowed_origins_env.split(",") if origin.strip()])
+    origins.extend(
+        [origin.strip() for origin in allowed_origins_env.split(",") if origin.strip()]
+    )
 
 app.add_middleware(
     CORSMiddleware,
@@ -139,6 +154,14 @@ app.include_router(visitors_router, prefix="/api/v1")
 app.include_router(complaints_router, prefix="/api/v1")
 app.include_router(notices_router, prefix="/api/v1")
 
+
 @app.get("/")
 def read_root():
     return {"message": "Society Management System Backend is running."}
+
+
+@app.get("/health", tags=["Health"])
+async def health_check():
+    async with engine.connect() as conn:
+        await conn.execute(text("SELECT 1"))
+    return {"status": "ok"}

@@ -1,15 +1,15 @@
-from sqlalchemy.ext.asyncio import AsyncSession
-from google.oauth2 import id_token
-from google.auth.transport import requests
 import structlog
+from google.auth.transport import requests
+from google.oauth2 import id_token
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.authentication.models import UserModel
-from app.authentication.schemas import (
-    GoogleSignupRequest,
-    GoogleSigninRequest,
-)
 from app.authentication.repository import UserRepository
-from app.authentication.strategies.base import SignupStrategy, SigninStrategy
+from app.authentication.schemas import (
+    GoogleSigninRequest,
+    GoogleSignupRequest,
+)
+from app.authentication.strategies.base import SigninStrategy, SignupStrategy
 
 logger = structlog.get_logger(__name__)
 
@@ -35,7 +35,7 @@ class GoogleStrategy(SignupStrategy[GoogleSignupRequest]):
             )
         except Exception as e:
             logger.warning("strategy.google_signup_invalid_token", error=str(e))
-            raise ValueError("Invalid Google OAuth token")
+            raise ValueError("Invalid Google OAuth token") from e
 
         # 2. Extract user details from Google token claims
         google_sub = id_info["sub"]
@@ -48,8 +48,14 @@ class GoogleStrategy(SignupStrategy[GoogleSignupRequest]):
             identifier=google_sub,
         )
         if existing_credential:
-            logger.info("strategy.google_signup_existing_user", user_id=str(existing_credential.user_id))
-            return await repo.get_user_by_id(existing_credential.user_id)
+            logger.info(
+                "strategy.google_signup_existing_user",
+                user_id=str(existing_credential.user_id),
+            )
+            existing_user = await repo.get_user_by_id(existing_credential.user_id)
+            if existing_user is None:
+                raise ValueError("Linked user account not found")
+            return existing_user
 
         # 4. Save new user linked to Google credential
         user = await repo.create_user_with_credentials(
@@ -80,11 +86,13 @@ class GoogleSigninStrategy(SigninStrategy[GoogleSigninRequest]):
             )
         except Exception as e:
             logger.warning("strategy.google_signin_invalid_token", error=str(e))
-            raise ValueError("Invalid Google OAuth token")
+            raise ValueError("Invalid Google OAuth token") from e
 
         google_sub = id_info["sub"]
         repo = UserRepository(db)
-        result = await repo.get_user_by_credential(provider="google", identifier=google_sub)
+        result = await repo.get_user_by_credential(
+            provider="google", identifier=google_sub
+        )
         if not result:
             logger.warning("strategy.google_signin_not_found", google_sub=google_sub)
             raise ValueError("Google account is not registered. Please sign up first.")

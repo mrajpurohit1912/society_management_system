@@ -1,9 +1,8 @@
-from typing import Optional
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-import structlog
 
+import structlog
 from app.core.providers.email.base import AbstractEmailProvider
 
 logger = structlog.get_logger(__name__)
@@ -19,10 +18,10 @@ class SmtpEmailProvider(AbstractEmailProvider):
         self,
         host: str,
         port: int,
-        user: Optional[str],
-        password: Optional[str],
+        user: str | None,
+        password: str | None,
         use_tls: bool = True,
-        from_email: Optional[str] = None,
+        from_email: str | None = None,
         base_url: str = "https://society-management-system-roan.vercel.app",
     ):
         self.host = host
@@ -34,7 +33,9 @@ class SmtpEmailProvider(AbstractEmailProvider):
         self.base_url = base_url.rstrip("/")
 
     def send_email(self, to_email: str, subject: str, html_content: str) -> bool:
-        if not self.user or not self.password:
+        user = self.user
+        password = self.password
+        if not user or not password:
             logger.warning(
                 "smtp_adapter.disabled",
                 reason="SMTP_USER or SMTP_PASSWORD is not configured",
@@ -53,7 +54,7 @@ class SmtpEmailProvider(AbstractEmailProvider):
         def _send_via_ssl(port: int = 465) -> None:
             with smtplib.SMTP_SSL(self.host, port, timeout=20) as server:
                 server.ehlo()
-                server.login(self.user, self.password)
+                server.login(user, password)
                 server.send_message(msg)
 
         def _send_via_starttls(port: int = 587) -> None:
@@ -62,7 +63,7 @@ class SmtpEmailProvider(AbstractEmailProvider):
                 if self.use_tls:
                     server.starttls()
                     server.ehlo()
-                server.login(self.user, self.password)
+                server.login(user, password)
                 server.send_message(msg)
 
         try:
@@ -85,7 +86,9 @@ class SmtpEmailProvider(AbstractEmailProvider):
                     _send_via_starttls(587)
                 else:
                     _send_via_ssl(465)
-                logger.info("smtp_adapter.fallback_success", to=to_email, subject=subject)
+                logger.info(
+                    "smtp_adapter.fallback_success", to=to_email, subject=subject
+                )
                 return True
             except Exception as fallback_err:
                 logger.exception(
@@ -97,7 +100,9 @@ class SmtpEmailProvider(AbstractEmailProvider):
                 )
                 return False
 
-    def send_resident_verification_email(self, to_email: str, name: str, token: str) -> bool:
+    def send_resident_verification_email(
+        self, to_email: str, name: str, token: str
+    ) -> bool:
         verification_link = f"{self.base_url}/verify-email?token={token}"
         subject = "Verify Your Email - Society Management Platform"
         html_content = f"""
@@ -115,7 +120,9 @@ class SmtpEmailProvider(AbstractEmailProvider):
         """
         return self.send_email(to_email, subject, html_content)
 
-    def send_admin_activation_email(self, to_email: str, name: str, society_name: str, token: str) -> bool:
+    def send_admin_activation_email(
+        self, to_email: str, name: str, society_name: str, token: str
+    ) -> bool:
         activation_link = f"{self.base_url}/activate?token={token}"
         subject = f"Activate Your Society Admin Account - {society_name}"
         html_content = f"""
@@ -134,7 +141,9 @@ class SmtpEmailProvider(AbstractEmailProvider):
         """
         return self.send_email(to_email, subject, html_content)
 
-    def send_membership_approval_email(self, to_email: str, name: str, society_name: str, unit_number: str) -> bool:
+    def send_membership_approval_email(
+        self, to_email: str, name: str, society_name: str, unit_number: str
+    ) -> bool:
         login_link = f"{self.base_url}/signin"
         subject = f"Membership Approved - {society_name}"
         html_content = f"""
@@ -150,9 +159,13 @@ class SmtpEmailProvider(AbstractEmailProvider):
         """
         return self.send_email(to_email, subject, html_content)
 
-    def send_membership_rejection_email(self, to_email: str, name: str, society_name: str, reason: Optional[str] = None) -> bool:
+    def send_membership_rejection_email(
+        self, to_email: str, name: str, society_name: str, reason: str | None = None
+    ) -> bool:
         subject = f"Membership Update - {society_name}"
-        reason_text = f"<p><strong>Reason provided:</strong> {reason}</p>" if reason else ""
+        reason_text = (
+            f"<p><strong>Reason provided:</strong> {reason}</p>" if reason else ""
+        )
         html_content = f"""
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
             <h2 style="color: #9b2c2c;">Membership Request Update</h2>
@@ -164,7 +177,9 @@ class SmtpEmailProvider(AbstractEmailProvider):
         """
         return self.send_email(to_email, subject, html_content)
 
-    def send_society_lead_confirmation(self, to_email: str, contact_name: str, org_name: str) -> bool:
+    def send_society_lead_confirmation(
+        self, to_email: str, contact_name: str, org_name: str
+    ) -> bool:
         subject = f"Society Registration Request Received - {org_name}"
         html_content = f"""
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">

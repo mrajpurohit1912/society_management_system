@@ -1,19 +1,22 @@
 import logging
-import sys
-import structlog
 import queue
+import sys
 import threading
 import time
+
 import requests
-from requests.auth import HTTPBasicAuth
+import structlog
 from app.core.logging_context import get_logging_context
+from requests.auth import HTTPBasicAuth
+
 
 class LokiHandler(logging.Handler):
     """
     A custom, non-blocking log handler that pushes formatted log events to Grafana Loki
     in a background thread to prevent blocking the main application event loop.
     """
-    def __init__(self, url: str, username: str, token: str, labels: dict = None):
+
+    def __init__(self, url: str, username: str, token: str, labels: dict | None = None):
         super().__init__()
         # Normalize Loki endpoint
         url = url.rstrip("/")
@@ -24,7 +27,7 @@ class LokiHandler(logging.Handler):
         self.labels = labels or {"application": "society-management-backend"}
         self.queue = queue.Queue()
         self.stop_event = threading.Event()
-        
+
         # Daemon thread to batch and send logs in the background
         self.worker = threading.Thread(target=self._post_loop, daemon=True)
         self.worker.start()
@@ -45,7 +48,7 @@ class LokiHandler(logging.Handler):
                 # Wait for at least one log, timeout periodic to check stop_event
                 item = self.queue.get(timeout=1.0)
                 batch.append(item)
-                
+
                 # Batch up to 50 logs in one request
                 while len(batch) < 50:
                     try:
@@ -59,26 +62,17 @@ class LokiHandler(logging.Handler):
                 self._send_batch(batch)
 
     def _send_batch(self, batch):
-        payload = {
-            "streams": [
-                {
-                    "stream": self.labels,
-                    "values": batch
-                }
-            ]
-        }
+        payload = {"streams": [{"stream": self.labels, "values": batch}]}
         headers = {"Content-Type": "application/json"}
         try:
             # Direct HTTP POST without routing back through python logging to prevent infinite loops
             response = requests.post(
-                self.url,
-                json=payload,
-                headers=headers,
-                auth=self.auth,
-                timeout=5.0
+                self.url, json=payload, headers=headers, auth=self.auth, timeout=5.0
             )
             if response.status_code >= 400:
-                sys.stderr.write(f"Loki push failed status={response.status_code}: {response.text}\n")
+                sys.stderr.write(
+                    f"Loki push failed status={response.status_code}: {response.text}\n"
+                )
         except Exception as e:
             sys.stderr.write(f"Exception sending logs to Loki: {str(e)}\n")
         finally:
@@ -89,17 +83,27 @@ class LokiHandler(logging.Handler):
         self.stop_event.set()
         super().close()
 
+
 def pii_masker_processor(logger, method_name, event_dict):
     """Masks sensitive data keys to prevent PII leakage in logs."""
     sensitive_keys = {
-        "password", "secret", "token", "cvv", "card_number", 
-        "auth_token", "otp", "jwt", "jwt_secret_key", "refresh_token"
+        "password",
+        "secret",
+        "token",
+        "cvv",
+        "card_number",
+        "auth_token",
+        "otp",
+        "jwt",
+        "jwt_secret_key",
+        "refresh_token",
     }
     # Create a copy or list to avoid mutating during iteration
     for key in list(event_dict.keys()):
         if any(sk in key.lower() for sk in sensitive_keys):
             event_dict[key] = "********"
     return event_dict
+
 
 def inject_context_processor(logger, method_name, event_dict):
     """Injects request-scoped context variables into the log event."""
@@ -108,6 +112,7 @@ def inject_context_processor(logger, method_name, event_dict):
         if k not in event_dict:
             event_dict[k] = v
     return event_dict
+
 
 def setup_logging(env: str = "production", log_level: str = "INFO"):
     """
@@ -148,7 +153,7 @@ def setup_logging(env: str = "production", log_level: str = "INFO"):
     # Configure handler for root logger
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(formatter)
-    
+
     root_logger = logging.getLogger()
     # Remove existing handlers to avoid duplicate logs in the console
     for h in root_logger.handlers[:]:
@@ -157,12 +162,13 @@ def setup_logging(env: str = "production", log_level: str = "INFO"):
 
     # Add Loki Handler in production if configured
     from app.core.config import settings
+
     if settings.LOKI_URL and settings.LOKI_USER and settings.LOKI_TOKEN:
         loki_handler = LokiHandler(
             url=settings.LOKI_URL,
             username=settings.LOKI_USER,
             token=settings.LOKI_TOKEN,
-            labels={"application": "society-management-backend", "env": env}
+            labels={"application": "society-management-backend", "env": env},
         )
         loki_handler.setFormatter(formatter)
         root_logger.addHandler(loki_handler)
@@ -171,7 +177,8 @@ def setup_logging(env: str = "production", log_level: str = "INFO"):
 
     # Configure structlog to route through stdlib
     structlog.configure(
-        processors=shared_processors + [
+        processors=shared_processors
+        + [
             structlog.stdlib.PositionalArgumentsFormatter(),
             structlog.processors.StackInfoRenderer(),
             structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
