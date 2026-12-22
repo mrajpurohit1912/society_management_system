@@ -175,7 +175,7 @@ class PaymentRepository:
             .options(
                 selectinload(PaymentModel.invoice),
                 selectinload(PaymentModel.receipt),
-                selectinload(PaymentModel.user),
+                selectinload(PaymentModel.user).selectinload(UserModel.credentials),
             )
         )
         res = await self.db.execute(stmt)

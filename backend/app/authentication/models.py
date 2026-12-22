@@ -47,13 +47,13 @@ class UserModel(Base):
     )
 
     credentials: Mapped[List["AuthCredentialModel"]] = relationship(
-        "AuthCredentialModel", back_populates="user", cascade="all, delete-orphan", lazy="selectin"
+        "AuthCredentialModel", back_populates="user", cascade="all, delete-orphan", lazy="raise", passive_deletes=True
     )
     refresh_tokens: Mapped[List["RefreshTokenModel"]] = relationship(
-        "RefreshTokenModel", back_populates="user", cascade="all, delete-orphan", lazy="selectin"
+        "RefreshTokenModel", back_populates="user", cascade="all, delete-orphan", lazy="raise", passive_deletes=True
     )
     activation_tokens: Mapped[List["ActivationTokenModel"]] = relationship(
-        "ActivationTokenModel", back_populates="user", cascade="all, delete-orphan", lazy="selectin"
+        "ActivationTokenModel", back_populates="user", cascade="all, delete-orphan", lazy="raise", passive_deletes=True
     )
 
 

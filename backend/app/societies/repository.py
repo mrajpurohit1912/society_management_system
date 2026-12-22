@@ -5,6 +5,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.authentication.models import UserModel
 from app.societies.models import (
     SocietyModel,
     BuildingModel,
@@ -330,7 +331,7 @@ class SocietyRepository:
         query = (
             select(UserSocietyRoleModel)
             .options(
-                selectinload(UserSocietyRoleModel.user),
+                selectinload(UserSocietyRoleModel.user).selectinload(UserModel.credentials),
                 selectinload(UserSocietyRoleModel.unit)
                     .selectinload(UnitModel.floor)
                     .selectinload(FloorModel.building),

@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 import structlog
 from fastapi import HTTPException, status
+from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.exc import NoInspectionAvailable
 
 from app.payments.services.base import BasePaymentService
 from app.payments.models import MaintenanceInvoiceModel, InvoiceStatus
@@ -45,10 +47,18 @@ class InvoiceService(BasePaymentService):
         resident_phone = None
         residency_type = None
 
-        if unit and hasattr(unit, "residents") and unit.residents:
-            primary_res = next((r for r in unit.residents if getattr(r, "is_primary_contact", False)), None)
+        residents = None
+        if unit is not None:
+            try:
+                if "residents" not in sa_inspect(unit).unloaded:
+                    residents = unit.residents
+            except NoInspectionAvailable:
+                residents = getattr(unit, "residents", None)
+
+        if residents:
+            primary_res = next((r for r in residents if getattr(r, "is_primary_contact", False)), None)
             if not primary_res:
-                primary_res = next((r for r in unit.residents if getattr(r, "status", "") == "active"), unit.residents[0])
+                primary_res = next((r for r in residents if getattr(r, "status", "") == "active"), residents[0])
 
             if primary_res and hasattr(primary_res, "user") and primary_res.user:
                 resident_name = f"{primary_res.user.first_name} {primary_res.user.last_name}".strip()

@@ -5,6 +5,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+import os
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.resources import Resource, SERVICE_NAME
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor    
+
 from app.core.config import settings
 from app.core.database import engine, Base
 from app.core.logging_config import setup_logging
@@ -30,6 +39,15 @@ from app.notices.routes import router as notices_router
 setup_logging(env=settings.ENV, log_level=settings.LOG_LEVEL)
 logger = structlog.get_logger(__name__)
 
+                                                                                                                                               
+# OpenTelemetry Distributed Tracing Setup
+otel_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318/v1/traces")
+resource = Resource.create({SERVICE_NAME: "society-backend"})
+provider = TracerProvider(resource=resource)
+processor = BatchSpanProcessor(OTLPSpanExporter(endpoint=otel_endpoint))
+provider.add_span_processor(processor)
+trace.set_tracer_provider(provider)
+
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI):
     """
@@ -54,6 +72,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+FastAPIInstrumentor.instrument_app(app)
+SQLAlchemyInstrumentor().instrument(engine=engine.sync_engine)    
 
 @app.middleware("http")
 async def logging_middleware(request: Request, call_next):

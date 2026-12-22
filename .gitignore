@@ -17,6 +17,7 @@ wheels/
 
 # Secrets and environment variables
 .env
+.env.copy
 *.env
 .env.*
 !.env.example

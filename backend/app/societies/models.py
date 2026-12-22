@@ -86,9 +86,9 @@ class SocietyModel(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     # Relationships
-    buildings: Mapped[List["BuildingModel"]] = relationship("BuildingModel", back_populates="society", cascade="all, delete-orphan", lazy="selectin")
-    roles: Mapped[List["UserSocietyRoleModel"]] = relationship("UserSocietyRoleModel", back_populates="society", cascade="all, delete-orphan", lazy="selectin")
-    subscription: Mapped[Optional["SubscriptionModel"]] = relationship("SubscriptionModel", back_populates="society", uselist=False, cascade="all, delete-orphan", lazy="selectin")
+    buildings: Mapped[List["BuildingModel"]] = relationship("BuildingModel", back_populates="society", cascade="all, delete-orphan", lazy="raise", passive_deletes=True)
+    roles: Mapped[List["UserSocietyRoleModel"]] = relationship("UserSocietyRoleModel", back_populates="society", cascade="all, delete-orphan", lazy="raise", passive_deletes=True)
+    subscription: Mapped[Optional["SubscriptionModel"]] = relationship("SubscriptionModel", back_populates="society", uselist=False, cascade="all, delete-orphan", lazy="raise", passive_deletes=True)
 
 
 class SubscriptionModel(Base):
@@ -136,7 +136,7 @@ class BuildingModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     society: Mapped["SocietyModel"] = relationship("SocietyModel", back_populates="buildings")
-    floors: Mapped[List["FloorModel"]] = relationship("FloorModel", back_populates="building", cascade="all, delete-orphan", lazy="selectin")
+    floors: Mapped[List["FloorModel"]] = relationship("FloorModel", back_populates="building", cascade="all, delete-orphan", lazy="raise", passive_deletes=True)
 
 
 class FloorModel(Base):
@@ -150,7 +150,7 @@ class FloorModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     building: Mapped["BuildingModel"] = relationship("BuildingModel", back_populates="floors")
-    units: Mapped[List["UnitModel"]] = relationship("UnitModel", back_populates="floor", cascade="all, delete-orphan", lazy="selectin")
+    units: Mapped[List["UnitModel"]] = relationship("UnitModel", back_populates="floor", cascade="all, delete-orphan", lazy="raise", passive_deletes=True)
 
 
 class UnitModel(Base):
@@ -165,8 +165,8 @@ class UnitModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     floor: Mapped["FloorModel"] = relationship("FloorModel", back_populates="units")
-    residents: Mapped[List["UnitResidentModel"]] = relationship("UnitResidentModel", back_populates="unit", cascade="all, delete-orphan", lazy="selectin")
-    vehicles: Mapped[List["VehicleModel"]] = relationship("VehicleModel", back_populates="unit", cascade="all, delete-orphan", lazy="selectin")
+    residents: Mapped[List["UnitResidentModel"]] = relationship("UnitResidentModel", back_populates="unit", cascade="all, delete-orphan", lazy="raise", passive_deletes=True)
+    vehicles: Mapped[List["VehicleModel"]] = relationship("VehicleModel", back_populates="unit", cascade="all, delete-orphan", lazy="raise", passive_deletes=True)
 
 
 class UnitResidentModel(Base):

@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import bcrypt
 import os
+import uuid
 from typing import Dict, Tuple
 import jwt
 
@@ -41,6 +42,7 @@ class TokenService:
         expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         payload = {
             "sub": user_id,
+            "jti": uuid.uuid4().hex,  
             "role": role,
             "exp": expire,
             "type": "access"
@@ -53,7 +55,8 @@ class TokenService:
         payload = {
             "sub": user_id,
             "exp": expires_at,
-            "type": "refresh"
+            "type": "refresh",
+            "jti": uuid.uuid4().hex
         }
         raw_token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
         token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
