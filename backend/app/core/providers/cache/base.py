@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+
 class AbstractCacheProvider(ABC):
     """
     Abstract Port Interface for Cache Providers.

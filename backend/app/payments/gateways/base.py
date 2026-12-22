@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Optional, Dict, Any
+from typing import Any
 
 
 class BasePaymentGateway(ABC):
@@ -14,8 +14,8 @@ class BasePaymentGateway(ABC):
         amount: float,
         currency: str = "INR",
         receipt: str = "",
-        notes: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        notes: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Initiate payment session or order with gateway provider."""
         pass
 
@@ -33,7 +33,7 @@ class BasePaymentGateway(ABC):
     async def process_refund(
         self,
         payment_id: str,
-        amount: Optional[float] = None,
-    ) -> Dict[str, Any]:
+        amount: float | None = None,
+    ) -> dict[str, Any]:
         """Issue full or partial refund for a processed payment."""
         pass

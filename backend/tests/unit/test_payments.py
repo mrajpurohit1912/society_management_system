@@ -1,40 +1,38 @@
 import uuid
-import pytest
-from datetime import datetime, timezone, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
-from fastapi import HTTPException
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
 
-from app.payments.models import (
-    MaintenanceInvoiceModel,
-    PaymentModel,
-    PaymentReceiptModel,
-    InvoiceStatus,
-    PaymentStatus,
-    PaymentMethod,
-)
+import pytest
+from app.authentication.models import UserModel
 from app.payments.gateways import (
-    MockPaymentGateway,
     ManualOfflineGateway,
+    MockPaymentGateway,
     get_payment_gateway,
 )
+from app.payments.models import (
+    InvoiceStatus,
+    MaintenanceInvoiceModel,
+    PaymentMethod,
+    PaymentModel,
+    PaymentReceiptModel,
+    PaymentStatus,
+)
 from app.payments.repository import PaymentRepository
+from app.payments.schemas import (
+    InitiateOnlinePaymentRequest,
+    InvoiceCreate,
+    ReviewOfflinePaymentRequest,
+    SubmitOfflinePaymentRequest,
+)
 from app.payments.services.invoice_service import InvoiceService
 from app.payments.services.transaction_service import TransactionService
-from app.payments.schemas import (
-    InvoiceCreate,
-    BulkInvoiceGenerateRequest,
-    InitiateOnlinePaymentRequest,
-    VerifyOnlinePaymentRequest,
-    SubmitOfflinePaymentRequest,
-    ReviewOfflinePaymentRequest,
-)
-from app.societies.models import SocietyModel, BuildingModel, FloorModel, UnitModel
-from app.authentication.models import UserModel
-
+from app.societies.models import BuildingModel, FloorModel, SocietyModel, UnitModel
+from fastapi import HTTPException
 
 # ============================================================================
 # Gateway Tests
 # ============================================================================
+
 
 @pytest.mark.asyncio
 async def test_mock_payment_gateway():
@@ -44,10 +42,14 @@ async def test_mock_payment_gateway():
     assert order["amount"] == 5000.0
     assert order["order_id"].startswith("order_mock_")
 
-    is_valid = await gateway.verify_signature(order["order_id"], "pay_success_123", "dummy_sig")
+    is_valid = await gateway.verify_signature(
+        order["order_id"], "pay_success_123", "dummy_sig"
+    )
     assert is_valid is True
 
-    is_invalid = await gateway.verify_signature(order["order_id"], "fail_pay_123", "dummy_sig")
+    is_invalid = await gateway.verify_signature(
+        order["order_id"], "fail_pay_123", "dummy_sig"
+    )
     assert is_invalid is False
 
     refund = await gateway.process_refund("pay_123", amount=1000.0)
@@ -56,7 +58,10 @@ async def test_mock_payment_gateway():
 
 
 def test_manual_offline_gateway_validation():
-    assert ManualOfflineGateway.validate_reference("offline_upi_neft", "UTR12345678") is True
+    assert (
+        ManualOfflineGateway.validate_reference("offline_upi_neft", "UTR12345678")
+        is True
+    )
     assert ManualOfflineGateway.validate_reference("offline_cheque", "CHQ001") is True
     assert ManualOfflineGateway.validate_reference("offline_cash", "CSH") is False
     assert ManualOfflineGateway.validate_reference("offline_upi_neft", None) is False
@@ -71,6 +76,7 @@ def test_get_payment_gateway_factory():
 # ============================================================================
 # Repository Tests
 # ============================================================================
+
 
 @pytest.mark.asyncio
 async def test_payment_repository_invoices(db_session):
@@ -101,7 +107,7 @@ async def test_payment_repository_invoices(db_session):
         billing_period="2026-10",
         title="Maintenance Oct 2026",
         amount=3000.0,
-        due_date=datetime.now(timezone.utc) + timedelta(days=15),
+        due_date=datetime.now(UTC) + timedelta(days=15),
         status=InvoiceStatus.PENDING.value,
     )
     saved = await repo.create_invoice(invoice)
@@ -187,6 +193,7 @@ async def test_payment_repository_payments_and_receipts(db_session):
 # Service Tests
 # ============================================================================
 
+
 @pytest.mark.asyncio
 async def test_invoice_service_create_invoice_success():
     mock_db = AsyncMock()
@@ -199,7 +206,19 @@ async def test_invoice_service_create_invoice_success():
     mock_soc_repo.get_society.return_value = MagicMock(id=soc_id)
     mock_soc_repo.get_unit.return_value = MagicMock(id=unit_id, unit_number="B-202")
     mock_pay_repo.get_invoice_by_unit_and_period.return_value = None
-    mock_pay_repo.create_invoice.side_effect = lambda inv: inv
+
+    created_invoices = []
+
+    def fake_create(inv):
+        inv.id = inv.id or uuid.uuid4()
+        inv.penalty_amount = 0.0
+        inv.created_at = datetime.now(UTC)
+        created_invoices.append(inv)
+        return inv
+
+    mock_pay_repo.create_invoice.side_effect = fake_create
+    mock_pay_repo.get_invoice_by_id.side_effect = lambda _id: created_invoices[-1]
+    mock_pay_repo.get_unit_residents_map.return_value = {}
 
     service = InvoiceService(
         db=mock_db,
@@ -212,7 +231,7 @@ async def test_invoice_service_create_invoice_success():
         billing_period="2026-11",
         title="Nov 2026 Dues",
         amount=3500.0,
-        due_date=datetime.now(timezone.utc) + timedelta(days=10),
+        due_date=datetime.now(UTC) + timedelta(days=10),
     )
 
     result = await service.create_invoice(soc_id, payload)
@@ -232,7 +251,9 @@ async def test_invoice_service_create_invoice_duplicate_conflict():
 
     mock_soc_repo.get_society.return_value = MagicMock(id=soc_id)
     mock_soc_repo.get_unit.return_value = MagicMock(id=unit_id, unit_number="B-202")
-    mock_pay_repo.get_invoice_by_unit_and_period.return_value = MagicMock(id=uuid.uuid4())
+    mock_pay_repo.get_invoice_by_unit_and_period.return_value = MagicMock(
+        id=uuid.uuid4()
+    )
 
     service = InvoiceService(
         db=mock_db,
@@ -245,7 +266,7 @@ async def test_invoice_service_create_invoice_duplicate_conflict():
         billing_period="2026-11",
         title="Nov 2026 Dues",
         amount=3500.0,
-        due_date=datetime.now(timezone.utc),
+        due_date=datetime.now(UTC),
     )
 
     with pytest.raises(HTTPException) as exc:
@@ -330,13 +351,17 @@ async def test_transaction_service_submit_and_review_offline():
     # 2. Review & Approve
     mock_pay_repo.get_payment_by_id.return_value = sub_res
     mock_pay_repo.get_receipt_by_payment_id.return_value = None
-    mock_user_repo.get_user_by_id.return_value = MagicMock(first_name="John", last_name="Resident")
+    mock_user_repo.get_user_by_id.return_value = MagicMock(
+        first_name="John", last_name="Resident"
+    )
     mock_soc_repo.get_society.return_value = MagicMock(name="Approved Society")
     mock_pay_repo.create_receipt.side_effect = lambda r: r
     mock_pay_repo.update_payment.side_effect = lambda p: p
 
     review_payload = ReviewOfflinePaymentRequest(approved=True)
-    reviewed = await service.review_offline_payment(admin_id, sub_res.id, review_payload)
+    reviewed = await service.review_offline_payment(
+        admin_id, sub_res.id, review_payload
+    )
     assert reviewed.status == PaymentStatus.COMPLETED.value
     assert reviewed.approved_by == admin_id
     assert mock_inv.status == InvoiceStatus.PAID.value
@@ -345,7 +370,11 @@ async def test_transaction_service_submit_and_review_offline():
 
 @pytest.mark.asyncio
 async def test_invoice_routes_authorization(db_session):
-    from app.payments.routes.invoices import list_society_invoices, get_invoice_details, get_unit_dues
+    from app.payments.routes.invoices import (
+        get_invoice_details,
+        get_unit_dues,
+        list_society_invoices,
+    )
     from app.societies.models import UserSocietyRoleModel
 
     society_id = uuid.uuid4()
@@ -376,7 +405,7 @@ async def test_invoice_routes_authorization(db_session):
         billing_period="2026-10",
         title="Oct Maintenance",
         amount=3500.0,
-        due_date=datetime.now(timezone.utc),
+        due_date=datetime.now(UTC),
         status="pending",
     )
     db_session.add(inv)

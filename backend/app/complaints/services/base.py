@@ -1,9 +1,8 @@
-from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.authentication.repository import UserRepository
 from app.complaints.repository import ComplaintRepository
 from app.societies.repository import SocietyRepository
-from app.authentication.repository import UserRepository
 
 
 class BaseComplaintService:
@@ -14,9 +13,9 @@ class BaseComplaintService:
     def __init__(
         self,
         db: AsyncSession,
-        complaint_repo: Optional[ComplaintRepository] = None,
-        society_repo: Optional[SocietyRepository] = None,
-        user_repo: Optional[UserRepository] = None,
+        complaint_repo: ComplaintRepository | None = None,
+        society_repo: SocietyRepository | None = None,
+        user_repo: UserRepository | None = None,
     ):
         self.db = db
         self.complaint_repo = complaint_repo or ComplaintRepository(db)

@@ -1,15 +1,29 @@
-import uuid
 import enum
+import uuid
 from datetime import datetime
-from typing import Optional, List, Any
-from sqlalchemy import String, Text, DateTime, ForeignKey, func, Boolean, JSON, UniqueConstraint
+from typing import TYPE_CHECKING, Any, Optional
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 
+if TYPE_CHECKING:
+    from app.authentication.models import UserModel
+    from app.societies.models import BuildingModel, SocietyModel
 
-class NoticeCategory(str, enum.Enum):
+
+class NoticeCategory(enum.StrEnum):
     GENERAL = "general"
     EMERGENCY = "emergency"
     MAINTENANCE = "maintenance"
@@ -20,14 +34,14 @@ class NoticeCategory(str, enum.Enum):
     RULES = "rules"
 
 
-class NoticeTargetAudience(str, enum.Enum):
+class NoticeTargetAudience(enum.StrEnum):
     ALL = "all"
     BUILDING = "building"
     OWNERS_ONLY = "owners_only"
     TENANTS_ONLY = "tenants_only"
 
 
-class NoticePriority(str, enum.Enum):
+class NoticePriority(enum.StrEnum):
     NORMAL = "normal"
     HIGH = "high"
     URGENT = "urgent"
@@ -40,10 +54,14 @@ class NoticeModel(Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     society_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True),
+        ForeignKey("societies.id", ondelete="CASCADE"),
+        nullable=False,
     )
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=False,
     )
 
     title: Mapped[str] = mapped_column(String(150), nullable=False)
@@ -57,13 +75,17 @@ class NoticeModel(Base):
     target_audience: Mapped[str] = mapped_column(
         String(30), default=NoticeTargetAudience.ALL.value, nullable=False
     )
-    target_building_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("buildings.id", ondelete="SET NULL"), nullable=True
+    target_building_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("buildings.id", ondelete="SET NULL"),
+        nullable=True,
     )
 
     is_pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    attachments: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    attachments: Mapped[Any | None] = mapped_column(JSON, nullable=True)
 
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -78,8 +100,10 @@ class NoticeModel(Base):
     # Relationships
     society: Mapped["SocietyModel"] = relationship("SocietyModel")
     target_building: Mapped[Optional["BuildingModel"]] = relationship("BuildingModel")
-    creator: Mapped["UserModel"] = relationship("UserModel", foreign_keys=[created_by_user_id])
-    read_receipts: Mapped[List["NoticeReadReceiptModel"]] = relationship(
+    creator: Mapped["UserModel"] = relationship(
+        "UserModel", foreign_keys=[created_by_user_id]
+    )
+    read_receipts: Mapped[list["NoticeReadReceiptModel"]] = relationship(
         "NoticeReadReceiptModel",
         back_populates="notice",
         cascade="all, delete-orphan",
@@ -99,12 +123,16 @@ class NoticeReadReceiptModel(Base):
         UUID(as_uuid=True), ForeignKey("notices.id", ondelete="CASCADE"), nullable=False
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=False,
     )
     read_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
 
     # Relationships
-    notice: Mapped["NoticeModel"] = relationship("NoticeModel", back_populates="read_receipts")
+    notice: Mapped["NoticeModel"] = relationship(
+        "NoticeModel", back_populates="read_receipts"
+    )
     user: Mapped["UserModel"] = relationship("UserModel")

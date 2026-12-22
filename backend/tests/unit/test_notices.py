@@ -1,23 +1,27 @@
 import uuid
-import pytest
-from datetime import datetime, timezone, timedelta
-from fastapi import HTTPException
 
+import pytest
+from app.authentication.models import UserModel
 from app.notices.models import (
-    NoticeModel,
-    NoticeReadReceiptModel,
     NoticeCategory,
-    NoticeTargetAudience,
+    NoticeModel,
     NoticePriority,
+    NoticeTargetAudience,
 )
 from app.notices.repository import NoticeRepository
-from app.notices.services.notice_service import NoticeService
 from app.notices.schemas import (
     NoticeCreate,
     NoticeUpdate,
 )
-from app.societies.models import SocietyModel, BuildingModel, FloorModel, UnitModel, UserSocietyRoleModel
-from app.authentication.models import UserModel
+from app.notices.services.notice_service import NoticeService
+from app.societies.models import (
+    BuildingModel,
+    FloorModel,
+    SocietyModel,
+    UnitModel,
+    UserSocietyRoleModel,
+)
+from fastapi import HTTPException
 
 
 @pytest.fixture
@@ -100,6 +104,7 @@ async def notice_test_data(db_session):
 # Notice Repository Tests
 # ============================================================================
 
+
 @pytest.mark.asyncio
 async def test_notice_repository_lifecycle_and_reads(db_session, notice_test_data):
     repo = NoticeRepository(db_session)
@@ -141,6 +146,7 @@ async def test_notice_repository_lifecycle_and_reads(db_session, notice_test_dat
 # ============================================================================
 # Notice Service Tests
 # ============================================================================
+
 
 @pytest.mark.asyncio
 async def test_notice_service_publishing_and_audience(db_session, notice_test_data):

@@ -1,11 +1,10 @@
 import uuid
-from typing import List
-from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import HTTPException, status
 
-from app.societies.models import BuildingModel, FloorModel, UnitModel, SocietyStatus
-from app.societies.schemas import BulkProvisionRequest, BuildingPopulateRequest
 from app.societies import services as services_pkg
+from app.societies.models import BuildingModel, FloorModel, SocietyStatus, UnitModel
+from app.societies.schemas import BuildingPopulateRequest, BulkProvisionRequest
+from fastapi import HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class BulkProvisionService:
@@ -15,18 +14,17 @@ class BulkProvisionService:
 
     async def provision_society_structure(
         self, society_id: uuid.UUID, data: BulkProvisionRequest
-    ) -> List[BuildingModel]:
+    ) -> list[BuildingModel]:
         society = await self.repo.get_society(society_id)
         if not society:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Society not found.",
             )
-        
-        # 1. Load existing building names in this society                                                                                                                        
-        existing_buildings = await self.repo.list_buildings(society_id)                                                                                                          
-        existing_names = {b.name.strip().lower() for b in existing_buildings}       
 
+        # 1. Load existing building names in this society
+        existing_buildings = await self.repo.list_buildings(society_id)
+        existing_names = {b.name.strip().lower() for b in existing_buildings}
 
         seen_in_payload = set()
         for b_data in data.buildings:
@@ -49,8 +47,6 @@ class BulkProvisionService:
 
         buildings_created = []
         for b_data in data.buildings:
-
-
             building = BuildingModel(
                 society_id=society_id,
                 name=b_data.name,
@@ -66,7 +62,11 @@ class BulkProvisionService:
 
                 # 1. Floor Name (override or default)
                 default_name = "Ground Floor" if floor_no == 0 else f"Floor {floor_no}"
-                floor_name = override.floor_name if (override and override.floor_name) else default_name
+                floor_name = (
+                    override.floor_name
+                    if (override and override.floor_name)
+                    else default_name
+                )
 
                 floor = FloorModel(
                     building_id=building.id,
@@ -77,12 +77,24 @@ class BulkProvisionService:
                 await self.db.flush()
 
                 # 2. Units count (override or default)
-                unit_count = override.units_count if override is not None else b_data.units_per_floor
-                prefix = override.unit_prefix.strip() if (override and override.unit_prefix) else ""
+                unit_count = (
+                    override.units_count
+                    if override is not None
+                    else b_data.units_per_floor
+                )
+                prefix = (
+                    override.unit_prefix.strip()
+                    if (override and override.unit_prefix)
+                    else ""
+                )
 
                 for unit_idx in range(1, unit_count + 1):
                     if prefix:
-                        unit_number = f"{prefix}-{floor_no}{unit_idx:02d}" if not prefix.endswith("-") else f"{prefix}{floor_no}{unit_idx:02d}"
+                        unit_number = (
+                            f"{prefix}-{floor_no}{unit_idx:02d}"
+                            if not prefix.endswith("-")
+                            else f"{prefix}{floor_no}{unit_idx:02d}"
+                        )
                     else:
                         unit_number = f"{floor_no}{unit_idx:02d}"
 
@@ -101,7 +113,10 @@ class BulkProvisionService:
         return buildings_created
 
     async def populate_existing_building(
-        self, society_id: uuid.UUID, building_id: uuid.UUID, data: BuildingPopulateRequest
+        self,
+        society_id: uuid.UUID,
+        building_id: uuid.UUID,
+        data: BuildingPopulateRequest,
     ) -> BuildingModel:
         building = await self.repo.get_building(building_id)
         if not building or building.society_id != society_id:
@@ -116,7 +131,11 @@ class BulkProvisionService:
             override = custom_map.get(floor_no)
 
             default_name = "Ground Floor" if floor_no == 0 else f"Floor {floor_no}"
-            floor_name = override.floor_name if (override and override.floor_name) else default_name
+            floor_name = (
+                override.floor_name
+                if (override and override.floor_name)
+                else default_name
+            )
 
             floor = FloorModel(
                 building_id=building.id,
@@ -126,12 +145,22 @@ class BulkProvisionService:
             self.db.add(floor)
             await self.db.flush()
 
-            unit_count = override.units_count if override is not None else data.units_per_floor
-            prefix = override.unit_prefix.strip() if (override and override.unit_prefix) else ""
+            unit_count = (
+                override.units_count if override is not None else data.units_per_floor
+            )
+            prefix = (
+                override.unit_prefix.strip()
+                if (override and override.unit_prefix)
+                else ""
+            )
 
             for unit_idx in range(1, unit_count + 1):
                 if prefix:
-                    unit_number = f"{prefix}-{floor_no}{unit_idx:02d}" if not prefix.endswith("-") else f"{prefix}{floor_no}{unit_idx:02d}"
+                    unit_number = (
+                        f"{prefix}-{floor_no}{unit_idx:02d}"
+                        if not prefix.endswith("-")
+                        else f"{prefix}{floor_no}{unit_idx:02d}"
+                    )
                 else:
                     unit_number = f"{floor_no}{unit_idx:02d}"
 

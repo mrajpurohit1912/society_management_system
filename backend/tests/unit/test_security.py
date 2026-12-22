@@ -1,22 +1,22 @@
 import hashlib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import patch
-import pytest
-import jwt
 
+import jwt
+import pytest
 from app.authentication.security import (
-    TokenService,
-    SECRET_KEY,
-    ALGORITHM,
     ACCESS_TOKEN_EXPIRE_MINUTES,
+    ALGORITHM,
     REFRESH_TOKEN_EXPIRE_DAYS,
+    SECRET_KEY,
+    TokenService,
 )
 
 
 @pytest.fixture
 def mock_utc_now():
     """Provides a fixed, timezone-aware datetime for testing to prevent timing flakiness."""
-    return datetime(2026, 7, 8, 12, 0, 0, tzinfo=timezone.utc)
+    return datetime(2026, 7, 8, 12, 0, 0, tzinfo=UTC)
 
 
 def test_create_access_token_success(mock_utc_now):
@@ -29,18 +29,22 @@ def test_create_access_token_success(mock_utc_now):
         mock_datetime.now.return_value = mock_utc_now
         # Keep timezone reference working
         mock_datetime.timezone = timezone
-        
+
         token = TokenService.create_access_token(user_id, "member")
 
     # Decode token using PyJWT directly to inspect raw claims (ignoring exp check for mock timing)
-    payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_exp": False})
+    payload = jwt.decode(
+        token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_exp": False}
+    )
 
     assert payload["sub"] == user_id
     assert payload["role"] == "member"
     assert payload["type"] == "access"
-    
+
     # Expiration assertion: 12:00:00 + 15 minutes = 12:15:00
-    expected_exp = int((mock_utc_now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)).timestamp())
+    expected_exp = int(
+        (mock_utc_now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)).timestamp()
+    )
     assert payload["exp"] == expected_exp
 
 
@@ -56,16 +60,18 @@ def test_create_refresh_token_success(mock_utc_now):
     with patch("app.authentication.security.datetime") as mock_datetime:
         mock_datetime.now.return_value = mock_utc_now
         mock_datetime.timezone = timezone
-        
+
         raw_token, token_hash, expires_at = TokenService.create_refresh_token(user_id)
 
     # Decode refresh token using PyJWT directly to inspect claims (ignoring exp check for mock timing)
-    payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_exp": False})
+    payload = jwt.decode(
+        raw_token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_exp": False}
+    )
 
     # Assert payload claims
     assert payload["sub"] == user_id
     assert payload["type"] == "refresh"
-    
+
     expected_exp_dt = mock_utc_now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     expected_exp_timestamp = int(expected_exp_dt.timestamp())
     assert payload["exp"] == expected_exp_timestamp
@@ -98,7 +104,7 @@ def test_verify_token_expired(mock_utc_now):
     """
     user_id = "user_expired"
     past_time = mock_utc_now - timedelta(days=1)
-    
+
     # Generate token set in the past
     with patch("app.authentication.security.datetime") as mock_datetime:
         mock_datetime.now.return_value = past_time
@@ -117,11 +123,11 @@ def test_verify_token_invalid_signature():
     """
     user_id = "user_unauthorized"
     wrong_key = "completely_different_secret_key_123456789"
-    
+
     payload = {
         "sub": user_id,
-        "exp": datetime.now(timezone.utc) + timedelta(minutes=15),
-        "type": "access"
+        "exp": datetime.now(UTC) + timedelta(minutes=15),
+        "type": "access",
     }
     invalid_token = jwt.encode(payload, wrong_key, algorithm=ALGORITHM)
 

@@ -1,24 +1,24 @@
 import uuid
 from datetime import datetime
-from typing import Optional, List, Dict, Any
-import structlog
-from fastapi import HTTPException, status
+from typing import Any
 
-from app.payments.services.base import BasePaymentService
+import structlog
+from app.payments.gateways import ManualOfflineGateway, get_payment_gateway
 from app.payments.models import (
+    InvoiceStatus,
     PaymentModel,
     PaymentReceiptModel,
-    InvoiceStatus,
     PaymentStatus,
 )
-from app.payments.gateways import get_payment_gateway, ManualOfflineGateway
 from app.payments.schemas import (
     InitiateOnlinePaymentRequest,
-    VerifyOnlinePaymentRequest,
-    SubmitOfflinePaymentRequest,
-    ReviewOfflinePaymentRequest,
     PaymentResponse,
+    ReviewOfflinePaymentRequest,
+    SubmitOfflinePaymentRequest,
+    VerifyOnlinePaymentRequest,
 )
+from app.payments.services.base import BasePaymentService
+from fastapi import HTTPException, status
 
 logger = structlog.get_logger(__name__)
 
@@ -30,8 +30,11 @@ class TransactionService(BasePaymentService):
     """
 
     async def initiate_online_payment(
-        self, user_id: uuid.UUID, society_id: uuid.UUID, payload: InitiateOnlinePaymentRequest
-    ) -> Dict[str, Any]:
+        self,
+        user_id: uuid.UUID,
+        society_id: uuid.UUID,
+        payload: InitiateOnlinePaymentRequest,
+    ) -> dict[str, Any]:
         invoice = await self.payment_repo.get_invoice_by_id(payload.invoice_id)
         if not invoice:
             raise HTTPException(
@@ -87,7 +90,7 @@ class TransactionService(BasePaymentService):
 
     async def verify_online_payment(
         self, user_id: uuid.UUID, payload: VerifyOnlinePaymentRequest
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         payment = await self.payment_repo.get_payment_by_id(payload.payment_id)
         if not payment:
             raise HTTPException(
@@ -153,7 +156,10 @@ class TransactionService(BasePaymentService):
         }
 
     async def submit_offline_payment(
-        self, user_id: uuid.UUID, society_id: uuid.UUID, payload: SubmitOfflinePaymentRequest
+        self,
+        user_id: uuid.UUID,
+        society_id: uuid.UUID,
+        payload: SubmitOfflinePaymentRequest,
     ) -> PaymentModel:
         invoice = await self.payment_repo.get_invoice_by_id(payload.invoice_id)
         if not invoice:
@@ -198,7 +204,10 @@ class TransactionService(BasePaymentService):
         return saved
 
     async def review_offline_payment(
-        self, admin_id: uuid.UUID, payment_id: uuid.UUID, payload: ReviewOfflinePaymentRequest
+        self,
+        admin_id: uuid.UUID,
+        payment_id: uuid.UUID,
+        payload: ReviewOfflinePaymentRequest,
     ) -> PaymentModel:
         payment = await self.payment_repo.get_payment_by_id(payment_id)
         if not payment:
@@ -216,9 +225,15 @@ class TransactionService(BasePaymentService):
         if not payload.approved:
             payment.status = PaymentStatus.REJECTED.value
             payment.approved_by = admin_id
-            payment.rejection_reason = payload.rejection_reason or "Rejected by Society Admin"
+            payment.rejection_reason = (
+                payload.rejection_reason or "Rejected by Society Admin"
+            )
             updated = await self.payment_repo.update_payment(payment)
-            logger.info("payments.offline_payment_rejected", payment_id=str(payment_id), admin_id=str(admin_id))
+            logger.info(
+                "payments.offline_payment_rejected",
+                payment_id=str(payment_id),
+                admin_id=str(admin_id),
+            )
             return updated
 
         # Approve Payment
@@ -262,11 +277,16 @@ class TransactionService(BasePaymentService):
             user_name = f"{payment.user.first_name} {payment.user.last_name}".strip()
             if hasattr(payment.user, "credentials") and payment.user.credentials:
                 for c in payment.user.credentials:
-                    if not user_email and (c.provider in ("email", "google") or "@" in c.identifier):
+                    if not user_email and (
+                        c.provider in ("email", "google") or "@" in c.identifier
+                    ):
                         user_email = c.identifier
                     elif not user_phone and (
                         c.provider == "phone"
-                        or (not "@" in c.identifier and c.identifier.replace("+", "").replace(" ", "").isdigit())
+                        or (
+                            "@" not in c.identifier
+                            and c.identifier.replace("+", "").replace(" ", "").isdigit()
+                        )
                     ):
                         user_phone = c.identifier
                 if not user_email and not user_phone and payment.user.credentials:
@@ -285,9 +305,13 @@ class TransactionService(BasePaymentService):
             inv_unit = getattr(payment.invoice, "unit", None)
             if inv_unit:
                 unit_number = inv_unit.unit_number
-                if hasattr(inv_unit, "floor") and inv_unit.floor:
-                    if hasattr(inv_unit.floor, "building") and inv_unit.floor.building:
-                        building_name = inv_unit.floor.building.name
+                if (
+                    hasattr(inv_unit, "floor")
+                    and inv_unit.floor
+                    and hasattr(inv_unit.floor, "building")
+                    and inv_unit.floor.building
+                ):
+                    building_name = inv_unit.floor.building.name
 
         return PaymentResponse(
             id=payment.id,
@@ -311,11 +335,15 @@ class TransactionService(BasePaymentService):
             invoice_title=invoice_title,
         )
 
-    async def list_pending_offline_payments(self, society_id: uuid.UUID) -> List[PaymentResponse]:
+    async def list_pending_offline_payments(
+        self, society_id: uuid.UUID
+    ) -> list[PaymentResponse]:
         payments = await self.payment_repo.list_pending_approvals(society_id)
         return [self._format_payment(p) for p in payments]
 
-    async def get_society_collection_summary(self, society_id: uuid.UUID) -> Dict[str, Any]:
+    async def get_society_collection_summary(
+        self, society_id: uuid.UUID
+    ) -> dict[str, Any]:
         return await self.payment_repo.get_collection_summary(society_id)
 
     # ---------------------------------------------------------
@@ -331,14 +359,20 @@ class TransactionService(BasePaymentService):
             return existing
 
         user = await self.user_repo.get_user_by_id(user_id)
-        unit = await self.society_repo.get_unit(payment.unit_id) if payment.unit_id else None
+        unit = (
+            await self.society_repo.get_unit(payment.unit_id)
+            if payment.unit_id
+            else None
+        )
         society = await self.society_repo.get_society(payment.society_id)
 
         issued_to = f"{user.first_name} {user.last_name}" if user else "Resident"
         unit_str = f"Unit {unit.unit_number}" if unit else "N/A"
         society_name = society.name if society else "Society"
 
-        receipt_number = f"REC-{datetime.now().strftime('%Y%m')}-{uuid.uuid4().hex[:6].upper()}"
+        receipt_number = (
+            f"REC-{datetime.now().strftime('%Y%m')}-{uuid.uuid4().hex[:6].upper()}"
+        )
 
         receipt = PaymentReceiptModel(
             payment_id=payment.id,

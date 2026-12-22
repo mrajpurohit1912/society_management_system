@@ -1,13 +1,13 @@
-import uuid
 import secrets
-from datetime import datetime, timezone, timedelta
-from typing import Optional, List
+import uuid
+from datetime import UTC, datetime, timedelta
+
 import structlog
 from fastapi import HTTPException, status
 
-from app.visitors.services.base import BaseVisitorService
 from app.visitors.models import VisitorPassModel, VisitorPassStatus
 from app.visitors.schemas import VisitorPassCreate
+from app.visitors.services.base import BaseVisitorService
 
 logger = structlog.get_logger(__name__)
 
@@ -60,7 +60,7 @@ class PassService(BaseVisitorService):
         # Generate cryptographically secure QR token
         qr_token = secrets.token_urlsafe(32)
 
-        valid_from = data.valid_from or datetime.now(timezone.utc)
+        valid_from = data.valid_from or datetime.now(UTC)
         valid_until = valid_from + timedelta(hours=data.valid_hours or 12)
 
         pass_record = VisitorPassModel(
@@ -92,14 +92,18 @@ class PassService(BaseVisitorService):
         return created
 
     async def list_user_passes(
-        self, user_id: uuid.UUID, status_filter: Optional[str] = None
-    ) -> List[VisitorPassModel]:
-        return await self.visitor_repo.list_passes_by_user(user_id, status=status_filter)
+        self, user_id: uuid.UUID, status_filter: str | None = None
+    ) -> list[VisitorPassModel]:
+        return await self.visitor_repo.list_passes_by_user(
+            user_id, status=status_filter
+        )
 
     async def list_unit_passes(
-        self, unit_id: uuid.UUID, status_filter: Optional[str] = None
-    ) -> List[VisitorPassModel]:
-        return await self.visitor_repo.list_passes_by_unit(unit_id, status=status_filter)
+        self, unit_id: uuid.UUID, status_filter: str | None = None
+    ) -> list[VisitorPassModel]:
+        return await self.visitor_repo.list_passes_by_unit(
+            unit_id, status=status_filter
+        )
 
     async def get_pass(self, pass_id: uuid.UUID) -> VisitorPassModel:
         pass_record = await self.visitor_repo.get_pass_by_id(pass_id)

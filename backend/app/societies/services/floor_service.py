@@ -1,14 +1,15 @@
 import uuid
-from typing import List
-from fastapi import HTTPException, status
 
 from app.societies.models import FloorModel
 from app.societies.schemas import FloorCreate, FloorUpdate
 from app.societies.services.base import BaseSocietyService
+from fastapi import HTTPException, status
 
 
 class FloorService(BaseSocietyService):
-    async def create_floor(self, building_id: uuid.UUID, data: FloorCreate) -> FloorModel:
+    async def create_floor(
+        self, building_id: uuid.UUID, data: FloorCreate
+    ) -> FloorModel:
         building = await self.repo.get_building(building_id)
         if not building:
             raise HTTPException(
@@ -32,10 +33,12 @@ class FloorService(BaseSocietyService):
             )
         return floor
 
-    async def list_floors(self, building_id: uuid.UUID) -> List[FloorModel]:
+    async def list_floors(self, building_id: uuid.UUID) -> list[FloorModel]:
         return await self.repo.list_floors(building_id)
 
-    async def update_floor(self, building_id: uuid.UUID, floor_id: uuid.UUID, data: FloorUpdate) -> FloorModel:
+    async def update_floor(
+        self, building_id: uuid.UUID, floor_id: uuid.UUID, data: FloorUpdate
+    ) -> FloorModel:
         floor = await self.get_floor(floor_id)
         if floor.building_id != building_id:
             raise HTTPException(

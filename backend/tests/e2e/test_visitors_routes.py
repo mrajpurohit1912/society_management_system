@@ -1,9 +1,7 @@
 import uuid
-import pytest
-from datetime import datetime, timezone, timedelta
-from fastapi.testclient import TestClient
 
 from app.main import app
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
@@ -192,7 +190,6 @@ def test_complete_visitor_and_gatekeeper_management_lifecycle():
     pass_data = pass_res.json()
     pass_id = pass_data["id"]
     passcode = pass_data["passcode"]
-    qr_token = pass_data["qr_code_token"]
     assert len(passcode) == 6
     assert passcode.isdigit()
     assert pass_data["status"] == "active"
@@ -264,7 +261,7 @@ def test_complete_visitor_and_gatekeeper_management_lifecycle():
     )
     assert active_res.status_code == 200
     active_list = active_res.json()
-    assert any(l["id"] == log_id for l in active_list)
+    assert any(log["id"] == log_id for log in active_list)
 
     # ------------------------------------------------------------------------
     # 8. Gatekeeper Checks Out the Visitor
@@ -335,7 +332,6 @@ def test_complete_visitor_and_gatekeeper_management_lifecycle():
         headers=resident_headers,
     )
     assert pass2_res.status_code == 201
-    pass2_id = pass2_res.json()["id"]
     qr2_token = pass2_res.json()["qr_code_token"]
 
     # Resident generates a 3rd pass to test revocation

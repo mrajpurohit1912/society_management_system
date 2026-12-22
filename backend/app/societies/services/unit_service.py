@@ -1,10 +1,9 @@
 import uuid
-from typing import List
-from fastapi import HTTPException, status
 
 from app.societies.models import UnitModel
 from app.societies.schemas import UnitCreate, UnitUpdate
 from app.societies.services.base import BaseSocietyService
+from fastapi import HTTPException, status
 
 
 class UnitService(BaseSocietyService):
@@ -32,10 +31,12 @@ class UnitService(BaseSocietyService):
             )
         return unit
 
-    async def list_units(self, floor_id: uuid.UUID) -> List[UnitModel]:
+    async def list_units(self, floor_id: uuid.UUID) -> list[UnitModel]:
         return await self.repo.list_units(floor_id)
 
-    async def update_unit(self, floor_id: uuid.UUID, unit_id: uuid.UUID, data: UnitUpdate) -> UnitModel:
+    async def update_unit(
+        self, floor_id: uuid.UUID, unit_id: uuid.UUID, data: UnitUpdate
+    ) -> UnitModel:
         unit = await self.get_unit(unit_id)
         if unit.floor_id != floor_id:
             raise HTTPException(

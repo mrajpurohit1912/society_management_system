@@ -1,12 +1,18 @@
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Optional, List, Dict, Any
-import structlog
-from fastapi import HTTPException, status
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
+import structlog
+from app.payments.models import InvoiceStatus, MaintenanceInvoiceModel
+from app.payments.schemas import (
+    BulkInvoiceGenerateRequest,
+    InvoiceCreate,
+    InvoiceResponse,
+)
 from app.payments.services.base import BasePaymentService
-from app.payments.models import MaintenanceInvoiceModel, InvoiceStatus
-from app.payments.schemas import InvoiceCreate, BulkInvoiceGenerateRequest, InvoiceResponse
+from fastapi import HTTPException, status
+from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.exc import NoInspectionAvailable
 
 logger = structlog.get_logger(__name__)
 
@@ -19,7 +25,7 @@ class InvoiceService(BasePaymentService):
     def _format_invoice(
         self,
         invoice: MaintenanceInvoiceModel,
-        resident_lookup: Optional[Dict[uuid.UUID, Dict[str, Any]]] = None,
+        resident_lookup: dict[uuid.UUID, dict[str, Any]] | None = None,
     ) -> InvoiceResponse:
         unit = getattr(invoice, "unit", None)
         unit_number = unit.unit_number if unit else None
@@ -45,21 +51,46 @@ class InvoiceService(BasePaymentService):
         resident_phone = None
         residency_type = None
 
-        if unit and hasattr(unit, "residents") and unit.residents:
-            primary_res = next((r for r in unit.residents if getattr(r, "is_primary_contact", False)), None)
+        residents = None
+        if unit is not None:
+            try:
+                if "residents" not in sa_inspect(unit).unloaded:
+                    residents = unit.residents
+            except NoInspectionAvailable:
+                residents = getattr(unit, "residents", None)
+
+        if residents:
+            primary_res = next(
+                (r for r in residents if getattr(r, "is_primary_contact", False)), None
+            )
             if not primary_res:
-                primary_res = next((r for r in unit.residents if getattr(r, "status", "") == "active"), unit.residents[0])
+                primary_res = next(
+                    (r for r in residents if getattr(r, "status", "") == "active"),
+                    residents[0],
+                )
 
             if primary_res and hasattr(primary_res, "user") and primary_res.user:
                 resident_name = f"{primary_res.user.first_name} {primary_res.user.last_name}".strip()
                 residency_type = getattr(primary_res, "residency_type", None)
-                if hasattr(primary_res.user, "credentials") and primary_res.user.credentials:
+                if (
+                    hasattr(primary_res.user, "credentials")
+                    and primary_res.user.credentials
+                ):
                     for c in primary_res.user.credentials:
-                        if not resident_email and (c.provider in ("email", "google") or "@" in c.identifier):
+                        if not resident_email and (
+                            c.provider in ("email", "google") or "@" in c.identifier
+                        ):
                             resident_email = c.identifier
-                        elif not resident_phone and (c.provider == "phone" or c.identifier.replace("+", "").replace(" ", "").isdigit()):
+                        elif not resident_phone and (
+                            c.provider == "phone"
+                            or c.identifier.replace("+", "").replace(" ", "").isdigit()
+                        ):
                             resident_phone = c.identifier
-                    if not resident_email and not resident_phone and primary_res.user.credentials:
+                    if (
+                        not resident_email
+                        and not resident_phone
+                        and primary_res.user.credentials
+                    ):
                         first_c = primary_res.user.credentials[0].identifier
                         if "@" in first_c:
                             resident_email = first_c
@@ -142,7 +173,7 @@ class InvoiceService(BasePaymentService):
 
     async def bulk_generate_monthly_invoices(
         self, society_id: uuid.UUID, data: BulkInvoiceGenerateRequest
-    ) -> List[InvoiceResponse]:
+    ) -> list[InvoiceResponse]:
         society = await self.society_repo.get_society(society_id)
         if not society:
             raise HTTPException(
@@ -159,7 +190,7 @@ class InvoiceService(BasePaymentService):
                 detail="No units found in the specified society / building for invoice generation.",
             )
 
-        due_date = datetime.now(timezone.utc) + timedelta(days=data.due_date_days)
+        due_date = datetime.now(UTC) + timedelta(days=data.due_date_days)
         invoices_to_create = []
 
         for unit in units:
@@ -199,10 +230,10 @@ class InvoiceService(BasePaymentService):
     async def list_society_invoices(
         self,
         society_id: uuid.UUID,
-        unit_id: Optional[uuid.UUID] = None,
-        status_filter: Optional[str] = None,
-        billing_period: Optional[str] = None,
-    ) -> List[InvoiceResponse]:
+        unit_id: uuid.UUID | None = None,
+        status_filter: str | None = None,
+        billing_period: str | None = None,
+    ) -> list[InvoiceResponse]:
         invoices = await self.payment_repo.list_invoices_by_society(
             society_id=society_id,
             unit_id=unit_id,
@@ -212,22 +243,24 @@ class InvoiceService(BasePaymentService):
         resident_map = await self.payment_repo.get_unit_residents_map(society_id)
         return [self._format_invoice(inv, resident_map) for inv in invoices]
 
-    async def get_invoice_details(
-        self, invoice_id: uuid.UUID
-    ) -> InvoiceResponse:
+    async def get_invoice_details(self, invoice_id: uuid.UUID) -> InvoiceResponse:
         invoice = await self.payment_repo.get_invoice_by_id(invoice_id)
         if not invoice:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Invoice not found.",
             )
-        resident_map = await self.payment_repo.get_unit_residents_map(invoice.society_id)
+        resident_map = await self.payment_repo.get_unit_residents_map(
+            invoice.society_id
+        )
         return self._format_invoice(invoice, resident_map)
 
-    async def get_unit_dues(
-        self, unit_id: uuid.UUID
-    ) -> List[InvoiceResponse]:
+    async def get_unit_dues(self, unit_id: uuid.UUID) -> list[InvoiceResponse]:
         invoices = await self.payment_repo.list_invoices_by_unit(unit_id)
         society_id = invoices[0].society_id if invoices else None
-        resident_map = await self.payment_repo.get_unit_residents_map(society_id) if society_id else None
+        resident_map = (
+            await self.payment_repo.get_unit_residents_map(society_id)
+            if society_id
+            else None
+        )
         return [self._format_invoice(inv, resident_map) for inv in invoices]

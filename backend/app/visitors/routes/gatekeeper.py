@@ -1,22 +1,22 @@
 import uuid
-from typing import Optional, List
+
 import structlog
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db_session
 from app.authentication.dependencies import require_security_or_admin
 from app.authentication.models import UserModel
+from app.core.database import get_db_session
+from app.visitors.routes.common import safe_transaction
 from app.visitors.schemas import (
+    ActiveVisitorsSummary,
+    CheckOutRequest,
     PasscodeCheckInRequest,
     QRCheckInRequest,
     QuickCheckInRequest,
-    CheckOutRequest,
     VisitorLogResponse,
-    ActiveVisitorsSummary,
 )
 from app.visitors.services.gatekeeper_service import GatekeeperService
-from app.visitors.routes.common import safe_transaction
 
 router = APIRouter(tags=["Gatekeeper Operations"])
 logger = structlog.get_logger(__name__)
@@ -122,7 +122,7 @@ async def checkout_visitor(
 
 @router.get(
     "/societies/{society_id}/gatekeeper/active",
-    response_model=List[VisitorLogResponse],
+    response_model=list[VisitorLogResponse],
 )
 async def list_active_visitors(
     society_id: uuid.UUID,
@@ -138,13 +138,13 @@ async def list_active_visitors(
 
 @router.get(
     "/societies/{society_id}/gatekeeper/logs",
-    response_model=List[VisitorLogResponse],
+    response_model=list[VisitorLogResponse],
 )
 async def list_visitor_logs(
     society_id: uuid.UUID,
-    status: Optional[str] = None,
-    visitor_type: Optional[str] = None,
-    unit_id: Optional[uuid.UUID] = None,
+    status: str | None = None,
+    visitor_type: str | None = None,
+    unit_id: uuid.UUID | None = None,
     db: AsyncSession = Depends(get_db_session),
     current_user: UserModel = Depends(require_security_or_admin),
 ):

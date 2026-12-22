@@ -1,21 +1,28 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, List
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.authentication.models import UserModel, AuthCredentialModel, RefreshTokenModel, ActivationTokenModel
+from app.authentication.models import (
+    ActivationTokenModel,
+    AuthCredentialModel,
+    RefreshTokenModel,
+    UserModel,
+)
+
 
 class UserRepository:
     """
     Data Access Layer (Repository Pattern) for Authentication Service.
     Encapsulates all DB operations using SQLAlchemy 2.0 Async Session.
     """
+
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def check_user_exist(self, user_id: uuid.UUID) -> Optional[UserModel]:
+    async def check_user_exist(self, user_id: uuid.UUID) -> UserModel | None:
         """Fetch user by primary key, pre-loading credentials."""
         query = (
             select(UserModel)
@@ -25,25 +32,27 @@ class UserRepository:
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_credential_by_identifier(self, provider: str, identifier: str) -> Optional[AuthCredentialModel]:
+    async def get_credential_by_identifier(
+        self, provider: str, identifier: str
+    ) -> AuthCredentialModel | None:
         """Fetch a credential to check if a username/email/phone is already registered."""
         query = select(AuthCredentialModel).where(
             AuthCredentialModel.provider == provider,
-            AuthCredentialModel.identifier == identifier
+            AuthCredentialModel.identifier == identifier,
         )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
     async def get_user_by_credential(
         self, provider: str, identifier: str
-    ) -> Optional[tuple[UserModel, AuthCredentialModel]]:
+    ) -> tuple[UserModel, AuthCredentialModel] | None:
         """Fetch user and credential in one query for signin verification."""
         query = (
             select(UserModel, AuthCredentialModel)
             .join(AuthCredentialModel, UserModel.user_id == AuthCredentialModel.user_id)
             .where(
                 AuthCredentialModel.provider == provider,
-                AuthCredentialModel.identifier == identifier
+                AuthCredentialModel.identifier == identifier,
             )
         )
         result = await self.db.execute(query)
@@ -59,16 +68,12 @@ class UserRepository:
         last_name: str,
         provider: str,
         identifier: str,
-        password_hash: Optional[str] = None,
-        role: str = "member"
+        password_hash: str | None = None,
+        role: str = "member",
     ) -> UserModel:
         """Atomically create user and credential record inside the transaction."""
         # 1. Create Core User
-        user = UserModel(
-            first_name=first_name,
-            last_name=last_name,
-            role=role
-        )
+        user = UserModel(first_name=first_name, last_name=last_name, role=role)
         self.db.add(user)
         await self.db.flush()
 
@@ -77,33 +82,37 @@ class UserRepository:
             user_id=user.user_id,
             provider=provider,
             identifier=identifier,
-            password_hash=password_hash
+            password_hash=password_hash,
         )
         self.db.add(credential)
         await self.db.flush()
 
         return user
 
-    async def add_refresh_token(self, user_id: uuid.UUID | str, token_hash: str, expires_at: datetime) -> RefreshTokenModel:
+    async def add_refresh_token(
+        self, user_id: uuid.UUID | str, token_hash: str, expires_at: datetime
+    ) -> RefreshTokenModel:
         """Register a new active refresh token session for a user."""
         if isinstance(user_id, str):
             user_id = uuid.UUID(user_id)
         token = RefreshTokenModel(
-            user_id=user_id,
-            token_hash=token_hash,
-            expires_at=expires_at
+            user_id=user_id, token_hash=token_hash, expires_at=expires_at
         )
         self.db.add(token)
         await self.db.flush()
         return token
 
-    async def get_user_credentials(self, user_id: uuid.UUID) -> list[AuthCredentialModel]:
+    async def get_user_credentials(
+        self, user_id: uuid.UUID
+    ) -> list[AuthCredentialModel]:
         """Fetch all credentials associated with a user ID."""
-        query = select(AuthCredentialModel).where(AuthCredentialModel.user_id == user_id)
+        query = select(AuthCredentialModel).where(
+            AuthCredentialModel.user_id == user_id
+        )
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
-    async def get_user_by_id(self, user_id: uuid.UUID) -> Optional[UserModel]:
+    async def get_user_by_id(self, user_id: uuid.UUID) -> UserModel | None:
         """Fetch a user record by primary key."""
         query = select(UserModel).where(UserModel.user_id == user_id)
         result = await self.db.execute(query)
@@ -134,7 +143,7 @@ class UserRepository:
         user_id: uuid.UUID,
         provider: str,
         identifier: str,
-        password_hash: Optional[str] = None,
+        password_hash: str | None = None,
     ) -> AuthCredentialModel:
         """Attach a new credential identity to a user."""
         credential = AuthCredentialModel(
@@ -148,10 +157,12 @@ class UserRepository:
         return credential
 
     async def get_credential_by_user_id(
-        self, user_id: uuid.UUID, provider: Optional[str] = None
-    ) -> Optional[AuthCredentialModel]:
+        self, user_id: uuid.UUID, provider: str | None = None
+    ) -> AuthCredentialModel | None:
         """Fetch credential by user ID and optional provider."""
-        query = select(AuthCredentialModel).where(AuthCredentialModel.user_id == user_id)
+        query = select(AuthCredentialModel).where(
+            AuthCredentialModel.user_id == user_id
+        )
         if provider:
             query = query.where(AuthCredentialModel.provider == provider)
         result = await self.db.execute(query)
@@ -177,7 +188,7 @@ class UserRepository:
 
     async def get_valid_activation_token(
         self, token: str, token_type: str
-    ) -> Optional[ActivationTokenModel]:
+    ) -> ActivationTokenModel | None:
         """Fetch an unused activation or verification token matching type."""
         query = select(ActivationTokenModel).where(
             ActivationTokenModel.token == token,
@@ -189,9 +200,9 @@ class UserRepository:
 
     async def get_latest_valid_token_for_user(
         self, user_id: uuid.UUID, token_type: str
-    ) -> Optional[ActivationTokenModel]:
+    ) -> ActivationTokenModel | None:
         """Fetch the most recent unconsumed and unexpired token for a user."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         query = (
             select(ActivationTokenModel)
             .where(
@@ -207,14 +218,14 @@ class UserRepository:
 
     async def mark_token_used(self, token_record: ActivationTokenModel) -> None:
         """Mark an activation token as consumed."""
-        token_record.used_at = datetime.now(timezone.utc)
+        token_record.used_at = datetime.now(UTC)
         await self.db.flush()
 
     async def update_user(
         self,
         user: UserModel,
-        status: Optional[str] = None,
-        email_verified: Optional[bool] = None,
+        status: str | None = None,
+        email_verified: bool | None = None,
     ) -> UserModel:
         """Update user account status and verification flags."""
         if status is not None:

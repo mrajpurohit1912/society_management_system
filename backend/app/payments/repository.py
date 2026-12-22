@@ -1,24 +1,23 @@
 import uuid
-from typing import Optional, List, Dict, Any
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from typing import Any
 
+from app.authentication.models import UserModel
 from app.payments.models import (
+    InvoiceStatus,
     MaintenanceInvoiceModel,
     PaymentModel,
     PaymentReceiptModel,
-    InvoiceStatus,
     PaymentStatus,
 )
 from app.societies.models import (
-    UnitModel,
     FloorModel,
-    BuildingModel,
+    UnitModel,
     UnitResidentModel,
     UserSocietyRoleModel,
 )
-from app.authentication.models import UserModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 
 class PaymentRepository:
@@ -34,12 +33,12 @@ class PaymentRepository:
         return [
             selectinload(MaintenanceInvoiceModel.society),
             selectinload(MaintenanceInvoiceModel.unit)
-                .selectinload(UnitModel.floor)
-                .selectinload(FloorModel.building),
+            .selectinload(UnitModel.floor)
+            .selectinload(FloorModel.building),
             selectinload(MaintenanceInvoiceModel.unit)
-                .selectinload(UnitModel.residents)
-                .selectinload(UnitResidentModel.user)
-                .selectinload(UserModel.credentials),
+            .selectinload(UnitModel.residents)
+            .selectinload(UnitResidentModel.user)
+            .selectinload(UserModel.credentials),
             selectinload(MaintenanceInvoiceModel.payments),
         ]
 
@@ -55,15 +54,15 @@ class PaymentRepository:
         return invoice
 
     async def bulk_create_invoices(
-        self, invoices: List[MaintenanceInvoiceModel]
-    ) -> List[MaintenanceInvoiceModel]:
+        self, invoices: list[MaintenanceInvoiceModel]
+    ) -> list[MaintenanceInvoiceModel]:
         self.db.add_all(invoices)
         await self.db.flush()
         return invoices
 
     async def get_invoice_by_id(
         self, invoice_id: uuid.UUID
-    ) -> Optional[MaintenanceInvoiceModel]:
+    ) -> MaintenanceInvoiceModel | None:
         stmt = (
             select(MaintenanceInvoiceModel)
             .where(MaintenanceInvoiceModel.id == invoice_id)
@@ -74,7 +73,7 @@ class PaymentRepository:
 
     async def get_invoice_by_unit_and_period(
         self, unit_id: uuid.UUID, billing_period: str
-    ) -> Optional[MaintenanceInvoiceModel]:
+    ) -> MaintenanceInvoiceModel | None:
         stmt = select(MaintenanceInvoiceModel).where(
             MaintenanceInvoiceModel.unit_id == unit_id,
             MaintenanceInvoiceModel.billing_period == billing_period,
@@ -85,10 +84,10 @@ class PaymentRepository:
     async def list_invoices_by_society(
         self,
         society_id: uuid.UUID,
-        unit_id: Optional[uuid.UUID] = None,
-        status: Optional[str] = None,
-        billing_period: Optional[str] = None,
-    ) -> List[MaintenanceInvoiceModel]:
+        unit_id: uuid.UUID | None = None,
+        status: str | None = None,
+        billing_period: str | None = None,
+    ) -> list[MaintenanceInvoiceModel]:
         stmt = (
             select(MaintenanceInvoiceModel)
             .where(MaintenanceInvoiceModel.society_id == society_id)
@@ -107,7 +106,7 @@ class PaymentRepository:
 
     async def list_invoices_by_unit(
         self, unit_id: uuid.UUID
-    ) -> List[MaintenanceInvoiceModel]:
+    ) -> list[MaintenanceInvoiceModel]:
         stmt = (
             select(MaintenanceInvoiceModel)
             .where(MaintenanceInvoiceModel.unit_id == unit_id)
@@ -119,12 +118,14 @@ class PaymentRepository:
 
     async def get_unit_residents_map(
         self, society_id: uuid.UUID
-    ) -> Dict[uuid.UUID, Dict[str, Any]]:
+    ) -> dict[uuid.UUID, dict[str, Any]]:
         """Maps unit_id to user info from UserSocietyRoleModel for units in society."""
         query = (
             select(UserSocietyRoleModel)
             .options(
-                selectinload(UserSocietyRoleModel.user).selectinload(UserModel.credentials)
+                selectinload(UserSocietyRoleModel.user).selectinload(
+                    UserModel.credentials
+                )
             )
             .where(
                 UserSocietyRoleModel.society_id == society_id,
@@ -132,16 +133,21 @@ class PaymentRepository:
             )
         )
         res = await self.db.execute(query)
-        mapping: Dict[uuid.UUID, Dict[str, Any]] = {}
+        mapping: dict[uuid.UUID, dict[str, Any]] = {}
         for role in res.scalars().all():
             if role.unit_id and role.unit_id not in mapping and role.user:
                 email = None
                 phone = None
                 if role.user.credentials:
                     for c in role.user.credentials:
-                        if not email and (c.provider in ("email", "google") or "@" in c.identifier):
+                        if not email and (
+                            c.provider in ("email", "google") or "@" in c.identifier
+                        ):
                             email = c.identifier
-                        elif not phone and (c.provider == "phone" or c.identifier.replace("+", "").replace(" ", "").isdigit()):
+                        elif not phone and (
+                            c.provider == "phone"
+                            or c.identifier.replace("+", "").replace(" ", "").isdigit()
+                        ):
                             phone = c.identifier
                 mapping[role.unit_id] = {
                     "resident_name": f"{role.user.first_name} {role.user.last_name}".strip(),
@@ -166,24 +172,22 @@ class PaymentRepository:
         await self.db.flush()
         return payment
 
-    async def get_payment_by_id(
-        self, payment_id: uuid.UUID
-    ) -> Optional[PaymentModel]:
+    async def get_payment_by_id(self, payment_id: uuid.UUID) -> PaymentModel | None:
         stmt = (
             select(PaymentModel)
             .where(PaymentModel.id == payment_id)
             .options(
                 selectinload(PaymentModel.invoice),
                 selectinload(PaymentModel.receipt),
-                selectinload(PaymentModel.user),
+                selectinload(PaymentModel.user).selectinload(UserModel.credentials),
             )
         )
         res = await self.db.execute(stmt)
         return res.scalar_one_or_none()
 
     async def list_payments_by_society(
-        self, society_id: uuid.UUID, status: Optional[str] = None
-    ) -> List[PaymentModel]:
+        self, society_id: uuid.UUID, status: str | None = None
+    ) -> list[PaymentModel]:
         stmt = (
             select(PaymentModel)
             .where(PaymentModel.society_id == society_id)
@@ -194,9 +198,7 @@ class PaymentRepository:
         res = await self.db.execute(stmt)
         return list(res.scalars().all())
 
-    async def list_payments_by_unit(
-        self, unit_id: uuid.UUID
-    ) -> List[PaymentModel]:
+    async def list_payments_by_unit(self, unit_id: uuid.UUID) -> list[PaymentModel]:
         stmt = (
             select(PaymentModel)
             .where(PaymentModel.unit_id == unit_id)
@@ -205,9 +207,7 @@ class PaymentRepository:
         res = await self.db.execute(stmt)
         return list(res.scalars().all())
 
-    async def list_pending_approvals(
-        self, society_id: uuid.UUID
-    ) -> List[PaymentModel]:
+    async def list_pending_approvals(self, society_id: uuid.UUID) -> list[PaymentModel]:
         stmt = (
             select(PaymentModel)
             .where(
@@ -217,9 +217,9 @@ class PaymentRepository:
             .options(
                 selectinload(PaymentModel.user).selectinload(UserModel.credentials),
                 selectinload(PaymentModel.invoice)
-                    .selectinload(MaintenanceInvoiceModel.unit)
-                    .selectinload(UnitModel.floor)
-                    .selectinload(FloorModel.building),
+                .selectinload(MaintenanceInvoiceModel.unit)
+                .selectinload(UnitModel.floor)
+                .selectinload(FloorModel.building),
             )
             .order_by(PaymentModel.created_at.asc())
         )
@@ -234,16 +234,14 @@ class PaymentRepository:
     # Receipts
     # ---------------------------------------------------------
 
-    async def create_receipt(
-        self, receipt: PaymentReceiptModel
-    ) -> PaymentReceiptModel:
+    async def create_receipt(self, receipt: PaymentReceiptModel) -> PaymentReceiptModel:
         self.db.add(receipt)
         await self.db.flush()
         return receipt
 
     async def get_receipt_by_payment_id(
         self, payment_id: uuid.UUID
-    ) -> Optional[PaymentReceiptModel]:
+    ) -> PaymentReceiptModel | None:
         stmt = select(PaymentReceiptModel).where(
             PaymentReceiptModel.payment_id == payment_id
         )
@@ -252,7 +250,7 @@ class PaymentRepository:
 
     async def get_receipt_by_number(
         self, receipt_number: str
-    ) -> Optional[PaymentReceiptModel]:
+    ) -> PaymentReceiptModel | None:
         stmt = select(PaymentReceiptModel).where(
             PaymentReceiptModel.receipt_number == receipt_number
         )
@@ -263,17 +261,17 @@ class PaymentRepository:
     # Collection Summary / Analytics
     # ---------------------------------------------------------
 
-    async def get_collection_summary(
-        self, society_id: uuid.UUID
-    ) -> Dict[str, Any]:
+    async def get_collection_summary(self, society_id: uuid.UUID) -> dict[str, Any]:
         # Sum of all invoiced amounts
-        invoiced_stmt = select(func.coalesce(func.sum(MaintenanceInvoiceModel.amount), 0.0)).where(
-            MaintenanceInvoiceModel.society_id == society_id
-        )
+        invoiced_stmt = select(
+            func.coalesce(func.sum(MaintenanceInvoiceModel.amount), 0.0)
+        ).where(MaintenanceInvoiceModel.society_id == society_id)
         total_invoiced = await self.db.scalar(invoiced_stmt) or 0.0
 
         # Sum of completed payments
-        collected_stmt = select(func.coalesce(func.sum(PaymentModel.amount), 0.0)).where(
+        collected_stmt = select(
+            func.coalesce(func.sum(PaymentModel.amount), 0.0)
+        ).where(
             PaymentModel.society_id == society_id,
             PaymentModel.status == PaymentStatus.COMPLETED.value,
         )
@@ -287,7 +285,9 @@ class PaymentRepository:
         pending_approval_count = await self.db.scalar(pending_approval_stmt) or 0
 
         # Pending invoice amount
-        pending_stmt = select(func.coalesce(func.sum(MaintenanceInvoiceModel.amount), 0.0)).where(
+        pending_stmt = select(
+            func.coalesce(func.sum(MaintenanceInvoiceModel.amount), 0.0)
+        ).where(
             MaintenanceInvoiceModel.society_id == society_id,
             MaintenanceInvoiceModel.status == InvoiceStatus.PENDING.value,
         )

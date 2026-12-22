@@ -1,9 +1,8 @@
-from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.visitors.repository import VisitorRepository
-from app.societies.repository import SocietyRepository
 from app.authentication.repository import UserRepository
+from app.societies.repository import SocietyRepository
+from app.visitors.repository import VisitorRepository
 
 
 class BaseVisitorService:
@@ -14,9 +13,9 @@ class BaseVisitorService:
     def __init__(
         self,
         db: AsyncSession,
-        visitor_repo: Optional[VisitorRepository] = None,
-        society_repo: Optional[SocietyRepository] = None,
-        user_repo: Optional[UserRepository] = None,
+        visitor_repo: VisitorRepository | None = None,
+        society_repo: SocietyRepository | None = None,
+        user_repo: UserRepository | None = None,
     ):
         self.db = db
         self.visitor_repo = visitor_repo or VisitorRepository(db)

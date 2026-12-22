@@ -1,25 +1,28 @@
 import uuid
-from typing import Optional, List
+
 import structlog
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db_session
-from app.authentication.dependencies import require_society_member, require_society_admin
+from app.authentication.dependencies import (
+    require_society_admin,
+    require_society_member,
+)
 from app.authentication.models import UserModel
+from app.complaints.routes.common import safe_transaction
 from app.complaints.schemas import (
-    ComplaintCreate,
     ComplaintAssignRequest,
-    ComplaintStatusUpdateRequest,
-    ComplaintResolveRequest,
     ComplaintCloseRequest,
     ComplaintCommentCreate,
     ComplaintCommentResponse,
-    ComplaintTicketResponse,
+    ComplaintCreate,
+    ComplaintResolveRequest,
+    ComplaintStatusUpdateRequest,
     ComplaintSummaryMetrics,
+    ComplaintTicketResponse,
 )
 from app.complaints.services.complaint_service import ComplaintService
-from app.complaints.routes.common import safe_transaction
+from app.core.database import get_db_session
 
 router = APIRouter(tags=["Helpdesk & Complaints"])
 logger = structlog.get_logger(__name__)
@@ -52,11 +55,11 @@ async def create_complaint(
 
 @router.get(
     "/societies/{society_id}/complaints/my",
-    response_model=List[ComplaintTicketResponse],
+    response_model=list[ComplaintTicketResponse],
 )
 async def list_my_complaints(
     society_id: uuid.UUID,
-    status: Optional[str] = None,
+    status: str | None = None,
     db: AsyncSession = Depends(get_db_session),
     current_user: UserModel = Depends(require_society_member),
 ):
@@ -87,15 +90,15 @@ async def get_helpdesk_summary(
 
 @router.get(
     "/societies/{society_id}/complaints",
-    response_model=List[ComplaintTicketResponse],
+    response_model=list[ComplaintTicketResponse],
 )
 async def list_society_complaints(
     society_id: uuid.UUID,
-    status: Optional[str] = None,
-    priority: Optional[str] = None,
-    category: Optional[str] = None,
-    unit_id: Optional[uuid.UUID] = None,
-    assigned_to: Optional[uuid.UUID] = None,
+    status: str | None = None,
+    priority: str | None = None,
+    category: str | None = None,
+    unit_id: uuid.UUID | None = None,
+    assigned_to: uuid.UUID | None = None,
     db: AsyncSession = Depends(get_db_session),
     current_user: UserModel = Depends(require_society_member),
 ):
@@ -247,7 +250,12 @@ async def add_complaint_comment(
     Only ticket creators or society administrators can post remarks.
     """
     service = ComplaintService(db)
-    is_admin = current_user.role in ("platform_admin", "admin", "society_admin", "committee")
+    is_admin = current_user.role in (
+        "platform_admin",
+        "admin",
+        "society_admin",
+        "committee",
+    )
     async with safe_transaction(db):
         comment = await service.add_comment(
             user_id=current_user.user_id,
@@ -261,7 +269,7 @@ async def add_complaint_comment(
 
 @router.get(
     "/societies/{society_id}/complaints/{ticket_id}/comments",
-    response_model=List[ComplaintCommentResponse],
+    response_model=list[ComplaintCommentResponse],
 )
 async def list_complaint_comments(
     society_id: uuid.UUID,
@@ -274,5 +282,10 @@ async def list_complaint_comments(
     """
     service = ComplaintService(db)
     # Check if admin to decide whether internal comments should be visible
-    is_admin = current_user.role in ("platform_admin", "admin", "society_admin", "committee")
+    is_admin = current_user.role in (
+        "platform_admin",
+        "admin",
+        "society_admin",
+        "committee",
+    )
     return await service.list_comments(society_id, ticket_id, include_internal=is_admin)

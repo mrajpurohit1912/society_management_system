@@ -1,7 +1,7 @@
 import uuid
-from typing import Optional, Dict, Any
-import structlog
+from typing import Any
 
+import structlog
 from app.payments.gateways.base import BasePaymentGateway
 
 logger = structlog.get_logger(__name__)
@@ -19,8 +19,8 @@ class ManualOfflineGateway(BasePaymentGateway):
         amount: float,
         currency: str = "INR",
         receipt: str = "",
-        notes: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        notes: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         ref_id = f"OFFLINE-{uuid.uuid4().hex[:8].upper()}"
         logger.info(
             "gateway.manual.order_initiated",
@@ -52,8 +52,8 @@ class ManualOfflineGateway(BasePaymentGateway):
     async def process_refund(
         self,
         payment_id: str,
-        amount: Optional[float] = None,
-    ) -> Dict[str, Any]:
+        amount: float | None = None,
+    ) -> dict[str, Any]:
         return {
             "refund_id": f"REFUND-OFFLINE-{uuid.uuid4().hex[:8].upper()}",
             "payment_id": payment_id,
@@ -62,8 +62,6 @@ class ManualOfflineGateway(BasePaymentGateway):
         }
 
     @staticmethod
-    def validate_reference(payment_method: str, reference: Optional[str]) -> bool:
+    def validate_reference(payment_method: str, reference: str | None) -> bool:
         """Validates that a valid reference (UTR or Cheque No) is provided."""
-        if not reference or len(reference.strip()) < 4:
-            return False
-        return True
+        return bool(reference and len(reference.strip()) >= 4)

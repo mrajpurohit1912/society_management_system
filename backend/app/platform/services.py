@@ -1,37 +1,36 @@
-import uuid
 import secrets
-from typing import Optional, List, Tuple, Dict, Any
-from datetime import datetime, timedelta, timezone
-import structlog
-from sqlalchemy.ext.asyncio import AsyncSession
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from app.societies.models import (
-    SocietyModel,
-    SubscriptionModel,
-    SocietyLeadModel,
-    SubscriptionStatus,
-    SocietyRole,
-)
+import structlog
 from app.authentication.models import (
-    UserModel,
+    TokenType,
     UserAccountStatus,
     UserRole,
-    TokenType,
 )
-from app.core.email_service import EmailService
-from app.core.config import settings
-from app.platform.schemas import (
-    RegisterSocietyLeadRequest,
-    UpdateSocietyLeadStatusRequest,
-    PlatformCreateSocietyRequest,
-    PlatformCreateSocietyFromLeadRequest,
-    PlatformCreateSubscriptionRequest,
-    PlatformCreateAdminRequest,
-)
-from app.platform.repository import PlatformRepository
-from app.societies.repository import SocietyRepository
 from app.authentication.repository import UserRepository
 from app.authentication.security import PasswordHasher
+from app.core.config import settings
+from app.core.email_service import EmailService
+from app.platform.repository import PlatformRepository
+from app.platform.schemas import (
+    PlatformCreateAdminRequest,
+    PlatformCreateSocietyFromLeadRequest,
+    PlatformCreateSocietyRequest,
+    PlatformCreateSubscriptionRequest,
+    RegisterSocietyLeadRequest,
+    UpdateSocietyLeadStatusRequest,
+)
+from app.societies.models import (
+    SocietyLeadModel,
+    SocietyModel,
+    SocietyRole,
+    SubscriptionModel,
+    SubscriptionStatus,
+)
+from app.societies.repository import SocietyRepository
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger(__name__)
 
@@ -45,9 +44,9 @@ class PlatformAdminService:
     def __init__(
         self,
         db: AsyncSession,
-        platform_repo: Optional[PlatformRepository] = None,
-        society_repo: Optional[SocietyRepository] = None,
-        user_repo: Optional[UserRepository] = None,
+        platform_repo: PlatformRepository | None = None,
+        society_repo: SocietyRepository | None = None,
+        user_repo: UserRepository | None = None,
     ):
         self.db = db
         self.platform_repo = platform_repo or PlatformRepository(db)
@@ -58,7 +57,9 @@ class PlatformAdminService:
     # Instance Methods
     # ---------------------------------------------------------
 
-    async def register_lead(self, payload: RegisterSocietyLeadRequest) -> SocietyLeadModel:
+    async def register_lead(
+        self, payload: RegisterSocietyLeadRequest
+    ) -> SocietyLeadModel:
         lead = SocietyLeadModel(
             organization_name=payload.organization_name,
             primary_contact_name=payload.primary_contact_name,
@@ -71,7 +72,11 @@ class PlatformAdminService:
         )
         saved_lead = await self.platform_repo.create_lead(lead)
 
-        logger.info("platform.lead_created", lead_id=str(saved_lead.id), org=payload.organization_name)
+        logger.info(
+            "platform.lead_created",
+            lead_id=str(saved_lead.id),
+            org=payload.organization_name,
+        )
 
         # Trigger Resend confirmation email
         EmailService.send_society_lead_confirmation(
@@ -82,7 +87,9 @@ class PlatformAdminService:
 
         return saved_lead
 
-    async def list_leads(self, status_filter: Optional[str] = None) -> List[SocietyLeadModel]:
+    async def list_leads(
+        self, status_filter: str | None = None
+    ) -> list[SocietyLeadModel]:
         return await self.platform_repo.list_leads(status_filter=status_filter)
 
     async def get_lead(self, lead_id: uuid.UUID) -> SocietyLeadModel:
@@ -97,28 +104,44 @@ class PlatformAdminService:
         lead = await self.get_lead(lead_id)
         lead.status = payload.status
         if payload.comments:
-            lead.comments = f"{lead.comments or ''}\n[Update]: {payload.comments}".strip()
+            lead.comments = (
+                f"{lead.comments or ''}\n[Update]: {payload.comments}".strip()
+            )
         updated = await self.platform_repo.update_lead(lead)
-        logger.info("platform.lead_status_updated", lead_id=str(updated.id), status=payload.status)
+        logger.info(
+            "platform.lead_status_updated",
+            lead_id=str(updated.id),
+            status=payload.status,
+        )
         return updated
 
-    async def create_new_society(self, payload: PlatformCreateSocietyRequest) -> SocietyModel:
-        existing = await self.society_repo.get_society_by_reg_no(payload.registration_no)
+    async def create_new_society(
+        self, payload: PlatformCreateSocietyRequest
+    ) -> SocietyModel:
+        existing = await self.society_repo.get_society_by_reg_no(
+            payload.registration_no
+        )
         if existing:
-            raise ValueError(f"Society with registration number '{payload.registration_no}' already exists")
+            raise ValueError(
+                f"Society with registration number '{payload.registration_no}' already exists"
+            )
 
         society = await self.society_repo.create_society(payload)
-        logger.info("platform.society_created", society_id=str(society.id), name=society.name)
+        logger.info(
+            "platform.society_created", society_id=str(society.id), name=society.name
+        )
         return society
 
     async def create_new_subscription(
         self, payload: PlatformCreateSubscriptionRequest
     ) -> SubscriptionModel:
-        existing = await self.platform_repo.get_subscription_by_society_id(payload.society_id)
+        existing = await self.platform_repo.get_subscription_by_society_id(
+            payload.society_id
+        )
         if existing:
             raise ValueError("Society already has an active or existing subscription")
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         expiry = now + timedelta(days=payload.valid_months * 30)
 
         subscription = SubscriptionModel(
@@ -131,22 +154,30 @@ class PlatformAdminService:
             max_storage_gb=payload.max_storage_gb,
         )
         saved_sub = await self.platform_repo.create_subscription(subscription)
-        logger.info("platform.subscription_created", society_id=str(payload.society_id), plan=payload.plan)
+        logger.info(
+            "platform.subscription_created",
+            society_id=str(payload.society_id),
+            plan=payload.plan,
+        )
         return saved_sub
 
-    async def provision_primary_admin(self, payload: PlatformCreateAdminRequest) -> Dict[str, Any]:
+    async def provision_primary_admin(
+        self, payload: PlatformCreateAdminRequest
+    ) -> dict[str, Any]:
         existing_cred = await self.user_repo.get_credential_by_identifier(
             provider="email", identifier=payload.email
         )
         if existing_cred:
-            raise ValueError(f"Email '{payload.email}' is already registered in the system")
+            raise ValueError(
+                f"Email '{payload.email}' is already registered in the system"
+            )
 
         society = await self.society_repo.get_society(payload.society_id)
         if not society:
             raise ValueError(f"Society ID '{payload.society_id}' not found")
 
         # 1. Create Core User with Default Password
-        default_password = "Admin@12345"
+        default_password = "Admin@12345"  # noqa: S105
         hashed_password = PasswordHasher.hash_password(default_password)
 
         user = await self.user_repo.create_user(
@@ -175,7 +206,7 @@ class PlatformAdminService:
 
         # 4. Generate Activation / Password Reset Token
         raw_token = secrets.token_urlsafe(32)
-        expiry = datetime.now(timezone.utc) + timedelta(hours=48)
+        expiry = datetime.now(UTC) + timedelta(hours=48)
         await self.user_repo.create_activation_token(
             user_id=user.user_id,
             token=raw_token,
@@ -191,7 +222,12 @@ class PlatformAdminService:
             token=raw_token,
         )
 
-        logger.info("platform.admin_created", user_id=str(user.user_id), email=payload.email, society=society.name)
+        logger.info(
+            "platform.admin_created",
+            user_id=str(user.user_id),
+            email=payload.email,
+            society=society.name,
+        )
 
         return {
             "user_id": str(user.user_id),
@@ -205,8 +241,8 @@ class PlatformAdminService:
     async def provision_society_from_lead(
         self,
         lead_id: uuid.UUID,
-        payload: Optional[PlatformCreateSocietyFromLeadRequest] = None,
-    ) -> Tuple[SocietyModel, SubscriptionModel, Dict[str, Any]]:
+        payload: PlatformCreateSocietyFromLeadRequest | None = None,
+    ) -> tuple[SocietyModel, SubscriptionModel, dict[str, Any]]:
         """
         One-Click Provisioning Workflow:
         Auto-maps Lead data -> Creates Society -> Creates Subscription -> Provisions Primary Admin -> Sends Resend Activation Email.
@@ -284,7 +320,7 @@ class PlatformAdminService:
 
     async def get_or_create_admin_activation_token(
         self, lead_id: uuid.UUID
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         lead = await self.get_lead(lead_id)
         if not lead:
             raise ValueError(f"Lead ID '{lead_id}' not found")
@@ -297,7 +333,9 @@ class PlatformAdminService:
         if not user:
             raise ValueError(f"User profile not found for user ID '{cred.user_id}'")
 
-        is_activated = bool(user.status == UserAccountStatus.ACTIVE.value and cred.password_hash)
+        is_activated = bool(
+            user.status == UserAccountStatus.ACTIVE.value and cred.password_hash
+        )
 
         token_record = await self.user_repo.get_latest_valid_token_for_user(
             user.user_id, TokenType.ADMIN_ACTIVATION.value
@@ -307,7 +345,7 @@ class PlatformAdminService:
             expires_at = token_record.expires_at
         else:
             raw_token = secrets.token_urlsafe(32)
-            expires_at = datetime.now(timezone.utc) + timedelta(hours=48)
+            expires_at = datetime.now(UTC) + timedelta(hours=48)
             await self.user_repo.create_activation_token(
                 user_id=user.user_id,
                 token=raw_token,
@@ -328,15 +366,17 @@ class PlatformAdminService:
             "user_status": user.status,
             "activation_token": raw_token,
             "activation_url": activation_url,
-            "expires_at": expires_at.isoformat() if hasattr(expires_at, "isoformat") else str(expires_at),
+            "expires_at": expires_at.isoformat()
+            if hasattr(expires_at, "isoformat")
+            else str(expires_at),
         }
 
-    async def resend_admin_activation_email(
-        self, lead_id: uuid.UUID
-    ) -> Dict[str, Any]:
+    async def resend_admin_activation_email(self, lead_id: uuid.UUID) -> dict[str, Any]:
         info = await self.get_or_create_admin_activation_token(lead_id)
         if info["is_activated"]:
-            raise ValueError("This account has already been activated and has a password set.")
+            raise ValueError(
+                "This account has already been activated and has a password set."
+            )
 
         try:
             EmailService.send_admin_activation_email(
@@ -365,8 +405,8 @@ class PlatformAdminService:
 
     @classmethod
     async def list_society_leads(
-        cls, db: AsyncSession, status_filter: Optional[str] = None
-    ) -> List[SocietyLeadModel]:
+        cls, db: AsyncSession, status_filter: str | None = None
+    ) -> list[SocietyLeadModel]:
         return await cls(db).list_leads(status_filter=status_filter)
 
     @classmethod
@@ -377,7 +417,10 @@ class PlatformAdminService:
 
     @classmethod
     async def update_society_lead_status(
-        cls, db: AsyncSession, lead_id: uuid.UUID, payload: UpdateSocietyLeadStatusRequest
+        cls,
+        db: AsyncSession,
+        lead_id: uuid.UUID,
+        payload: UpdateSocietyLeadStatusRequest,
     ) -> SocietyLeadModel:
         return await cls(db).update_lead_status(lead_id, payload)
 
@@ -392,8 +435,8 @@ class PlatformAdminService:
         cls,
         db: AsyncSession,
         lead_id: uuid.UUID,
-        payload: Optional[PlatformCreateSocietyFromLeadRequest] = None,
-    ) -> Tuple[SocietyModel, SubscriptionModel, Dict[str, Any]]:
+        payload: PlatformCreateSocietyFromLeadRequest | None = None,
+    ) -> tuple[SocietyModel, SubscriptionModel, dict[str, Any]]:
         return await cls(db).provision_society_from_lead(lead_id, payload)
 
     @classmethod
@@ -405,17 +448,17 @@ class PlatformAdminService:
     @classmethod
     async def create_primary_admin(
         cls, db: AsyncSession, payload: PlatformCreateAdminRequest
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return await cls(db).provision_primary_admin(payload)
 
     @classmethod
     async def get_admin_activation_token(
         cls, db: AsyncSession, lead_id: uuid.UUID
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return await cls(db).get_or_create_admin_activation_token(lead_id)
 
     @classmethod
     async def resend_admin_activation(
         cls, db: AsyncSession, lead_id: uuid.UUID
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return await cls(db).resend_admin_activation_email(lead_id)

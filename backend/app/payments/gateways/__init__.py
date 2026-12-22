@@ -1,8 +1,8 @@
-from app.payments.models import PaymentMethod
 from app.payments.gateways.base import BasePaymentGateway
-from app.payments.gateways.mock import MockPaymentGateway
 from app.payments.gateways.manual import ManualOfflineGateway
+from app.payments.gateways.mock import MockPaymentGateway
 from app.payments.gateways.razorpay import RazorpayGateway
+from app.payments.models import PaymentMethod
 
 __all__ = [
     "BasePaymentGateway",

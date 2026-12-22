@@ -1,29 +1,31 @@
 import uuid
-from typing import List, Optional
 from datetime import datetime
-from sqlalchemy import select, func
+
+from app.authentication.models import UserModel
+from app.societies.models import (
+    BuildingModel,
+    FloorModel,
+    MembershipStatus,
+    SocietyModel,
+    SocietyRole,
+    SocietyStatus,
+    SubscriptionModel,
+    UnitModel,
+    UnitResidentModel,
+    UserSocietyRoleModel,
+    VehicleModel,
+)
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.societies.models import (
-    SocietyModel,
-    BuildingModel,
-    FloorModel,
-    UnitModel,
-    UnitResidentModel,
-    VehicleModel,
-    UserSocietyRoleModel,
-    SocietyRole,
-    SocietyStatus,
-    MembershipStatus,
-    SubscriptionModel,
-)
 
 class SocietyRepository:
     """
     Data Access Layer (Repository Pattern) for Society Management.
     Encapsulates all database operations using SQLAlchemy 2.0 Async Session.
     """
+
     def __init__(self, db: AsyncSession):
         self.db = db
 
@@ -46,38 +48,41 @@ class SocietyRepository:
         await self.db.flush()
         return society
 
-    async def get_society(self, society_id: uuid.UUID) -> Optional[SocietyModel]:
+    async def get_society(self, society_id: uuid.UUID) -> SocietyModel | None:
         query = select(SocietyModel).where(SocietyModel.id == society_id)
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_society_by_reg_no(self, registration_no: str) -> Optional[SocietyModel]:
-        query = select(SocietyModel).where(SocietyModel.registration_no == registration_no)
+    async def get_society_by_reg_no(self, registration_no: str) -> SocietyModel | None:
+        query = select(SocietyModel).where(
+            SocietyModel.registration_no == registration_no
+        )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def list_societies(self) -> List[SocietyModel]:
+    async def list_societies(self) -> list[SocietyModel]:
         query = select(SocietyModel).order_by(SocietyModel.name)
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
     # --- Building Operations ---
     async def create_building(self, society_id: uuid.UUID, data) -> BuildingModel:
-        building = BuildingModel(
-            society_id=society_id,
-            name=data.name
-        )
+        building = BuildingModel(society_id=society_id, name=data.name)
         self.db.add(building)
         await self.db.flush()
         return building
 
-    async def get_building(self, building_id: uuid.UUID) -> Optional[BuildingModel]:
+    async def get_building(self, building_id: uuid.UUID) -> BuildingModel | None:
         query = select(BuildingModel).where(BuildingModel.id == building_id)
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def list_buildings(self, society_id: uuid.UUID) -> List[BuildingModel]:
-        query = select(BuildingModel).where(BuildingModel.society_id == society_id).order_by(BuildingModel.name)
+    async def list_buildings(self, society_id: uuid.UUID) -> list[BuildingModel]:
+        query = (
+            select(BuildingModel)
+            .where(BuildingModel.society_id == society_id)
+            .order_by(BuildingModel.name)
+        )
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
@@ -90,27 +95,33 @@ class SocietyRepository:
         floor = FloorModel(
             building_id=building_id,
             floor_number=data.floor_number,
-            floor_name=data.floor_name
+            floor_name=data.floor_name,
         )
         self.db.add(floor)
         await self.db.flush()
         return floor
 
-    async def get_floor(self, floor_id: uuid.UUID) -> Optional[FloorModel]:
+    async def get_floor(self, floor_id: uuid.UUID) -> FloorModel | None:
         query = select(FloorModel).where(FloorModel.id == floor_id)
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_floor_by_number(self, building_id: uuid.UUID, floor_number: int) -> Optional[FloorModel]:
+    async def get_floor_by_number(
+        self, building_id: uuid.UUID, floor_number: int
+    ) -> FloorModel | None:
         query = select(FloorModel).where(
             FloorModel.building_id == building_id,
-            FloorModel.floor_number == floor_number
+            FloorModel.floor_number == floor_number,
         )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def list_floors(self, building_id: uuid.UUID) -> List[FloorModel]:
-        query = select(FloorModel).where(FloorModel.building_id == building_id).order_by(FloorModel.floor_number)
+    async def list_floors(self, building_id: uuid.UUID) -> list[FloorModel]:
+        query = (
+            select(FloorModel)
+            .where(FloorModel.building_id == building_id)
+            .order_by(FloorModel.floor_number)
+        )
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
@@ -123,28 +134,35 @@ class SocietyRepository:
         unit = UnitModel(
             floor_id=floor_id,
             unit_number=data.unit_number,
-            unit_type=data.unit_type.value if hasattr(data.unit_type, 'value') else data.unit_type,
-            status=data.status.value if hasattr(data.status, 'value') else data.status
+            unit_type=data.unit_type.value
+            if hasattr(data.unit_type, "value")
+            else data.unit_type,
+            status=data.status.value if hasattr(data.status, "value") else data.status,
         )
         self.db.add(unit)
         await self.db.flush()
         return unit
 
-    async def get_unit(self, unit_id: uuid.UUID) -> Optional[UnitModel]:
+    async def get_unit(self, unit_id: uuid.UUID) -> UnitModel | None:
         query = select(UnitModel).where(UnitModel.id == unit_id)
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_unit_by_number(self, floor_id: uuid.UUID, unit_number: str) -> Optional[UnitModel]:
+    async def get_unit_by_number(
+        self, floor_id: uuid.UUID, unit_number: str
+    ) -> UnitModel | None:
         query = select(UnitModel).where(
-            UnitModel.floor_id == floor_id,
-            UnitModel.unit_number == unit_number
+            UnitModel.floor_id == floor_id, UnitModel.unit_number == unit_number
         )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def list_units(self, floor_id: uuid.UUID) -> List[UnitModel]:
-        query = select(UnitModel).where(UnitModel.floor_id == floor_id).order_by(UnitModel.unit_number)
+    async def list_units(self, floor_id: uuid.UUID) -> list[UnitModel]:
+        query = (
+            select(UnitModel)
+            .where(UnitModel.floor_id == floor_id)
+            .order_by(UnitModel.unit_number)
+        )
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
@@ -153,13 +171,11 @@ class SocietyRepository:
         await self.db.flush()
 
     async def list_all_units_in_society(
-        self, society_id: uuid.UUID, building_id: Optional[uuid.UUID] = None
-    ) -> List[UnitModel]:
+        self, society_id: uuid.UUID, building_id: uuid.UUID | None = None
+    ) -> list[UnitModel]:
         query = (
             select(UnitModel)
-            .options(
-                selectinload(UnitModel.floor).selectinload(FloorModel.building)
-            )
+            .options(selectinload(UnitModel.floor).selectinload(FloorModel.building))
             .join(FloorModel, UnitModel.floor_id == FloorModel.id)
             .join(BuildingModel, FloorModel.building_id == BuildingModel.id)
             .where(BuildingModel.society_id == society_id)
@@ -181,7 +197,9 @@ class SocietyRepository:
         return result.scalar() or 0
 
     async def count_buildings_in_society(self, society_id: uuid.UUID) -> int:
-        query = select(func.count(BuildingModel.id)).where(BuildingModel.society_id == society_id)
+        query = select(func.count(BuildingModel.id)).where(
+            BuildingModel.society_id == society_id
+        )
         result = await self.db.execute(query)
         return result.scalar() or 0
 
@@ -190,42 +208,47 @@ class SocietyRepository:
         resident = UnitResidentModel(
             unit_id=unit_id,
             user_id=data.user_id,
-            residency_type=data.residency_type.value if hasattr(data.residency_type, 'value') else data.residency_type,
+            residency_type=data.residency_type.value
+            if hasattr(data.residency_type, "value")
+            else data.residency_type,
             is_primary_contact=data.is_primary_contact,
             start_date=data.start_date or datetime.now(),
-            end_date=data.end_date
+            end_date=data.end_date,
         )
         self.db.add(resident)
         await self.db.flush()
         return resident
 
-    async def get_resident(self, resident_id: uuid.UUID) -> Optional[UnitResidentModel]:
+    async def get_resident(self, resident_id: uuid.UUID) -> UnitResidentModel | None:
         query = select(UnitResidentModel).where(UnitResidentModel.id == resident_id)
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_resident_link(self, unit_id: uuid.UUID, user_id: uuid.UUID) -> Optional[UnitResidentModel]:
+    async def get_resident_link(
+        self, unit_id: uuid.UUID, user_id: uuid.UUID
+    ) -> UnitResidentModel | None:
         query = select(UnitResidentModel).where(
-            UnitResidentModel.unit_id == unit_id,
-            UnitResidentModel.user_id == user_id
+            UnitResidentModel.unit_id == unit_id, UnitResidentModel.user_id == user_id
         )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_resident_link_by_user(self, user_id: uuid.UUID) -> Optional[UnitResidentModel]:
+    async def get_resident_link_by_user(
+        self, user_id: uuid.UUID
+    ) -> UnitResidentModel | None:
         query = (
             select(UnitResidentModel)
             .options(
                 selectinload(UnitResidentModel.unit)
-                    .selectinload(UnitModel.floor)
-                    .selectinload(FloorModel.building)
+                .selectinload(UnitModel.floor)
+                .selectinload(FloorModel.building)
             )
             .where(UnitResidentModel.user_id == user_id)
         )
         result = await self.db.execute(query)
         return result.scalars().first()
 
-    async def list_residents(self, unit_id: uuid.UUID) -> List[UnitResidentModel]:
+    async def list_residents(self, unit_id: uuid.UUID) -> list[UnitResidentModel]:
         query = select(UnitResidentModel).where(UnitResidentModel.unit_id == unit_id)
         result = await self.db.execute(query)
         return list(result.scalars().all())
@@ -235,109 +258,129 @@ class SocietyRepository:
         vehicle = VehicleModel(
             unit_id=unit_id,
             resident_id=data.resident_id,
-            vehicle_type=data.vehicle_type.value if hasattr(data.vehicle_type, 'value') else data.vehicle_type,
-            registration_number=data.registration_number.upper().strip()
+            vehicle_type=data.vehicle_type.value
+            if hasattr(data.vehicle_type, "value")
+            else data.vehicle_type,
+            registration_number=data.registration_number.upper().strip(),
         )
         self.db.add(vehicle)
         await self.db.flush()
         return vehicle
 
-    async def get_vehicle(self, vehicle_id: uuid.UUID) -> Optional[VehicleModel]:
+    async def get_vehicle(self, vehicle_id: uuid.UUID) -> VehicleModel | None:
         query = select(VehicleModel).where(VehicleModel.id == vehicle_id)
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_vehicle_by_reg_no(self, registration_number: str) -> Optional[VehicleModel]:
+    async def get_vehicle_by_reg_no(
+        self, registration_number: str
+    ) -> VehicleModel | None:
         query = select(VehicleModel).where(
             VehicleModel.registration_number == registration_number.upper().strip()
         )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def list_vehicles(self, unit_id: uuid.UUID) -> List[VehicleModel]:
+    async def list_vehicles(self, unit_id: uuid.UUID) -> list[VehicleModel]:
         query = select(VehicleModel).where(VehicleModel.unit_id == unit_id)
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
     # --- Scoped Roles (RBAC) Operations ---
-    async def assign_user_society_role(self, society_id: uuid.UUID, user_id: uuid.UUID, role: str) -> UserSocietyRoleModel:
+    async def assign_user_society_role(
+        self, society_id: uuid.UUID, user_id: uuid.UUID, role: str
+    ) -> UserSocietyRoleModel:
         # Check if mapping already exists
         query = select(UserSocietyRoleModel).where(
             UserSocietyRoleModel.user_id == user_id,
-            UserSocietyRoleModel.society_id == society_id
+            UserSocietyRoleModel.society_id == society_id,
         )
         result = await self.db.execute(query)
         existing = result.scalar_one_or_none()
-        
+
         if existing:
             existing.role = role
             await self.db.flush()
             return existing
 
         user_role = UserSocietyRoleModel(
-            user_id=user_id,
-            society_id=society_id,
-            role=role
+            user_id=user_id, society_id=society_id, role=role
         )
         self.db.add(user_role)
         await self.db.flush()
         return user_role
 
-    async def get_user_society_role(self, society_id: uuid.UUID, user_id: uuid.UUID) -> Optional[str]:
+    async def get_user_society_role(
+        self, society_id: uuid.UUID, user_id: uuid.UUID
+    ) -> str | None:
         query = select(UserSocietyRoleModel.role).where(
             UserSocietyRoleModel.user_id == user_id,
-            UserSocietyRoleModel.society_id == society_id
+            UserSocietyRoleModel.society_id == society_id,
         )
         result = await self.db.execute(query)
-        return result.scalar_one() if result.raw else None # type: ignore
-        
-    async def get_user_society_role_model(self, society_id: uuid.UUID, user_id: uuid.UUID) -> Optional[UserSocietyRoleModel]:
+        return result.scalar_one() if result.raw else None  # type: ignore
+
+    async def get_user_society_role_model(
+        self, society_id: uuid.UUID, user_id: uuid.UUID
+    ) -> UserSocietyRoleModel | None:
         query = select(UserSocietyRoleModel).where(
             UserSocietyRoleModel.user_id == user_id,
-            UserSocietyRoleModel.society_id == society_id
+            UserSocietyRoleModel.society_id == society_id,
         )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
     # --- Membership Operations ---
-    async def get_membership_by_id(self, membership_id: uuid.UUID) -> Optional[UserSocietyRoleModel]:
+    async def get_membership_by_id(
+        self, membership_id: uuid.UUID
+    ) -> UserSocietyRoleModel | None:
         """Fetch a specific membership request / role by ID."""
-        query = select(UserSocietyRoleModel).where(UserSocietyRoleModel.id == membership_id)
+        query = select(UserSocietyRoleModel).where(
+            UserSocietyRoleModel.id == membership_id
+        )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_membership(self, society_id: uuid.UUID, user_id: uuid.UUID) -> Optional[UserSocietyRoleModel]:
+    async def get_membership(
+        self, society_id: uuid.UUID, user_id: uuid.UUID
+    ) -> UserSocietyRoleModel | None:
         """Fetch a user's membership in a specific society."""
         return await self.get_user_society_role_model(society_id, user_id)
 
-    async def list_user_memberships(self, user_id: uuid.UUID) -> List[UserSocietyRoleModel]:
+    async def list_user_memberships(
+        self, user_id: uuid.UUID
+    ) -> list[UserSocietyRoleModel]:
         """List all society memberships for a specific user."""
         query = (
             select(UserSocietyRoleModel)
             .options(
                 selectinload(UserSocietyRoleModel.society),
                 selectinload(UserSocietyRoleModel.unit)
-                    .selectinload(UnitModel.floor)
-                    .selectinload(FloorModel.building),
+                .selectinload(UnitModel.floor)
+                .selectinload(FloorModel.building),
             )
             .where(UserSocietyRoleModel.user_id == user_id)
         )
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
-    async def list_pending_memberships(self, society_id: uuid.UUID) -> List[UserSocietyRoleModel]:
+    async def list_pending_memberships(
+        self, society_id: uuid.UUID
+    ) -> list[UserSocietyRoleModel]:
         """List all pending membership requests for a society."""
         query = (
             select(UserSocietyRoleModel)
             .options(
-                selectinload(UserSocietyRoleModel.user),
+                selectinload(UserSocietyRoleModel.user).selectinload(
+                    UserModel.credentials
+                ),
                 selectinload(UserSocietyRoleModel.unit)
-                    .selectinload(UnitModel.floor)
-                    .selectinload(FloorModel.building),
+                .selectinload(UnitModel.floor)
+                .selectinload(FloorModel.building),
             )
             .where(
                 UserSocietyRoleModel.society_id == society_id,
-                UserSocietyRoleModel.status == MembershipStatus.PENDING.value
+                UserSocietyRoleModel.status == MembershipStatus.PENDING.value,
             )
             .order_by(UserSocietyRoleModel.created_at.desc())
         )
@@ -348,9 +391,9 @@ class SocietyRepository:
         self,
         user_id: uuid.UUID,
         society_id: uuid.UUID,
-        unit_id: Optional[uuid.UUID] = None,
+        unit_id: uuid.UUID | None = None,
         role: str = SocietyRole.RESIDENT.value,
-        status: str = MembershipStatus.PENDING.value
+        status: str = MembershipStatus.PENDING.value,
     ) -> UserSocietyRoleModel:
         """Create a new membership record for a user in a society."""
         membership = UserSocietyRoleModel(
@@ -358,7 +401,7 @@ class SocietyRepository:
             society_id=society_id,
             unit_id=unit_id,
             role=role,
-            status=status
+            status=status,
         )
         self.db.add(membership)
         await self.db.flush()
@@ -367,10 +410,10 @@ class SocietyRepository:
     async def update_membership(
         self,
         membership: UserSocietyRoleModel,
-        status: Optional[str] = None,
-        approved_by: Optional[uuid.UUID] = None,
-        unit_id: Optional[uuid.UUID] = None,
-        role: Optional[str] = None,
+        status: str | None = None,
+        approved_by: uuid.UUID | None = None,
+        unit_id: uuid.UUID | None = None,
+        role: str | None = None,
     ) -> UserSocietyRoleModel:
         """Update fields and status of an existing membership record."""
         if status is not None:
@@ -384,9 +427,10 @@ class SocietyRepository:
         await self.db.flush()
         return membership
 
-    async def get_subscription(self, society_id: uuid.UUID) -> Optional[SubscriptionModel]:
+    async def get_subscription(self, society_id: uuid.UUID) -> SubscriptionModel | None:
         """Fetch subscription record for a given society."""
-        query = select(SubscriptionModel).where(SubscriptionModel.society_id == society_id)
+        query = select(SubscriptionModel).where(
+            SubscriptionModel.society_id == society_id
+        )
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
-

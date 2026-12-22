@@ -1,13 +1,15 @@
 import time
-from typing import Dict, Tuple
+
 from app.core.providers.cache.base import AbstractCacheProvider
+
 
 class InMemoryCacheProvider(AbstractCacheProvider):
     """
     Concrete Strategy Adapter for In-Memory Dictionary Cache with TTL.
     """
+
     def __init__(self):
-        self._store: Dict[str, Tuple[str, float]] = {}
+        self._store: dict[str, tuple[str, float]] = {}
 
     async def set_otp(self, phone: str, otp_code: str, ttl_seconds: int = 300) -> None:
         expiry = time.time() + ttl_seconds

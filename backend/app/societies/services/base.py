@@ -3,8 +3,8 @@ Base service abstraction for society management services.
 Provides common database session and repository access.
 """
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from app.societies import services as services_pkg
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class BaseSocietyService:

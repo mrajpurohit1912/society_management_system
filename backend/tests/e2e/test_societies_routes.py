@@ -1,19 +1,24 @@
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 from datetime import datetime
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from app.authentication.dependencies import (
+    get_current_user,
+    require_platform_admin,
+    require_society_admin,
+)
+from app.core.database import get_db_session
+from app.main import app
 from fastapi.testclient import TestClient
 
-from app.main import app
-from app.core.database import get_db_session
-from app.authentication.dependencies import get_current_user, require_platform_admin, require_society_admin
-from app.societies.models import SocietyRole
-
 # --- Fixtures ---
+
 
 @pytest.fixture
 def mock_db():
     from sqlalchemy.ext.asyncio import AsyncSession
+
     session = AsyncMock(spec=AsyncSession)
     session.begin = MagicMock()
     session.begin.return_value.__aenter__ = AsyncMock()
@@ -46,29 +51,33 @@ def test_client(mock_db, mock_normal_user):
     # Setup standard overrides
     app.dependency_overrides[get_db_session] = lambda: mock_db
     app.dependency_overrides[get_current_user] = lambda: mock_normal_user
-    
+
     # By default, mock require_society_admin to allow the action
     # Specific tests will override this behavior
     async def mock_soc_admin(society_id: uuid.UUID):
         return mock_normal_user
+
     app.dependency_overrides[require_society_admin] = mock_soc_admin
 
     with TestClient(app) as client:
         yield client
-        
+
     app.dependency_overrides.clear()
 
 
 # --- Tests ---
 
+
 @patch("app.societies.routes.SocietyService")
-def test_create_society_as_platform_admin(mock_service_cls, test_client, mock_platform_admin):
+def test_create_society_as_platform_admin(
+    mock_service_cls, test_client, mock_platform_admin
+):
     """
     Test that a platform admin can successfully create a new society.
     """
     # Overwrite dependency specifically for platform admin check
     app.dependency_overrides[require_platform_admin] = lambda: mock_platform_admin
-    
+
     # Setup mock service
     mock_service = AsyncMock()
     mock_society = MagicMock()
@@ -85,7 +94,7 @@ def test_create_society_as_platform_admin(mock_service_cls, test_client, mock_pl
     mock_society.status = "active"
     mock_society.created_at = datetime.now()
     mock_society.updated_at = datetime.now()
-    
+
     mock_service.create_society.return_value = mock_society
     mock_service_cls.return_value = mock_service
 
@@ -98,11 +107,11 @@ def test_create_society_as_platform_admin(mock_service_cls, test_client, mock_pl
         "country": "USA",
         "zipcode": "33101",
         "email": "info@palmheights.com",
-        "phone": "1234567890"
+        "phone": "1234567890",
     }
 
     response = test_client.post("/api/v1/societies", json=payload)
-    
+
     assert response.status_code == 201
     data = response.json()
     assert data["success"] is True
@@ -114,10 +123,13 @@ def test_create_society_as_normal_user_forbidden(test_client):
     """
     Test that a normal user cannot create a society (returns 403).
     """
+
     # Overwrite platform admin dependency to raise 403
     def mock_fail_platform_admin():
         from fastapi import HTTPException
+
         raise HTTPException(status_code=403, detail="Forbidden")
+
     app.dependency_overrides[require_platform_admin] = mock_fail_platform_admin
 
     payload = {
@@ -127,7 +139,7 @@ def test_create_society_as_normal_user_forbidden(test_client):
         "city": "Miami",
         "state": "FL",
         "country": "USA",
-        "zipcode": "33101"
+        "zipcode": "33101",
     }
 
     response = test_client.post("/api/v1/societies", json=payload)
@@ -145,7 +157,7 @@ def test_create_building_success(mock_service_cls, test_client, mock_normal_user
     mock_building.society_id = uuid.uuid4()
     mock_building.name = "Tower A"
     mock_building.created_at = datetime.now()
-    
+
     mock_service.create_building.return_value = mock_building
     mock_service_cls.return_value = mock_service
 
@@ -153,7 +165,7 @@ def test_create_building_success(mock_service_cls, test_client, mock_normal_user
     soc_id = uuid.uuid4()
 
     response = test_client.post(f"/api/v1/societies/{soc_id}/buildings", json=payload)
-    
+
     assert response.status_code == 201
     data = response.json()
     assert data["success"] is True
@@ -166,29 +178,23 @@ def test_bulk_provision_success(mock_service_cls, test_client):
     Test bulk provisioning of physical layout.
     """
     mock_service = AsyncMock()
-    
+
     mock_building = MagicMock()
     mock_building.id = uuid.uuid4()
     mock_building.society_id = uuid.uuid4()
     mock_building.name = "Tower A"
     mock_building.created_at = datetime.now()
-    
+
     mock_service.provision_society_structure.return_value = [mock_building]
     mock_service_cls.return_value = mock_service
 
     payload = {
-        "buildings": [
-            {
-                "name": "Tower A",
-                "number_of_floors": 5,
-                "units_per_floor": 4
-            }
-        ]
+        "buildings": [{"name": "Tower A", "number_of_floors": 5, "units_per_floor": 4}]
     }
     soc_id = uuid.uuid4()
 
     response = test_client.post(f"/api/v1/societies/{soc_id}/provision", json=payload)
-    
+
     assert response.status_code == 201
     data = response.json()
     assert data["success"] is True
@@ -229,7 +235,9 @@ def test_list_society_units_success(mock_repo_cls, test_client):
 @patch("app.societies.routes.FloorService")
 @patch("app.societies.routes.BuildingService")
 @patch("app.societies.routes.UnitService")
-def test_create_unit_success(mock_u_service_cls, mock_b_service_cls, mock_f_service_cls, test_client):
+def test_create_unit_success(
+    mock_u_service_cls, mock_b_service_cls, mock_f_service_cls, test_client
+):
     """
     Test creating a unit under a floor.
     """
@@ -264,7 +272,7 @@ def test_create_unit_success(mock_u_service_cls, mock_b_service_cls, mock_f_serv
     payload = {"unit_number": "102", "unit_type": "flat", "status": "vacant"}
     response = test_client.post(
         f"/api/v1/societies/{soc_id}/buildings/{bld_id}/floors/{flr_id}/units",
-        json=payload
+        json=payload,
     )
 
     assert response.status_code == 201
@@ -276,7 +284,9 @@ def test_create_unit_success(mock_u_service_cls, mock_b_service_cls, mock_f_serv
 @patch("app.societies.routes.FloorService")
 @patch("app.societies.routes.BuildingService")
 @patch("app.societies.routes.UnitService")
-def test_list_units_by_floor_success(mock_u_service_cls, mock_b_service_cls, mock_f_service_cls, test_client):
+def test_list_units_by_floor_success(
+    mock_u_service_cls, mock_b_service_cls, mock_f_service_cls, test_client
+):
     """
     Test listing units under a floor.
     """
@@ -317,5 +327,3 @@ def test_list_units_by_floor_success(mock_u_service_cls, mock_b_service_cls, moc
     assert data["success"] is True
     assert len(data["data"]) == 1
     assert data["data"][0]["unit_number"] == "102"
-
-

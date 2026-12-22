@@ -1,9 +1,8 @@
-import uuid
-import hmac
 import hashlib
-from typing import Optional, Dict, Any
-import structlog
+import hmac
+from typing import Any
 
+import structlog
 from app.core.config import settings
 from app.payments.gateways.base import BasePaymentGateway
 from app.payments.gateways.mock import MockPaymentGateway
@@ -26,21 +25,27 @@ class RazorpayGateway(BasePaymentGateway):
         self.is_configured = bool(self.key_id and self.key_secret)
 
         if not self.is_configured:
-            logger.info("gateway.razorpay.using_mock_fallback_mode", reason="RAZORPAY_KEY_ID not configured")
+            logger.info(
+                "gateway.razorpay.using_mock_fallback_mode",
+                reason="RAZORPAY_KEY_ID not configured",
+            )
 
     async def create_order(
         self,
         amount: float,
         currency: str = "INR",
         receipt: str = "",
-        notes: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
-        if not self.is_configured:
-            return await self._mock_fallback.create_order(amount, currency, receipt, notes)
+        notes: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if not self.is_configured or not self.key_id or not self.key_secret:
+            return await self._mock_fallback.create_order(
+                amount, currency, receipt, notes
+            )
 
         try:
             import razorpay
-            client = razorpay.Client(auth=(self.key_id, self.key_secret))
+
+            client = razorpay.Client(auth=(self.key_id, self.key_secret))  # type: ignore[attr-defined]
             data = {
                 "amount": int(amount * 100),  # Razorpay expects amount in paise
                 "currency": currency,
@@ -48,7 +53,11 @@ class RazorpayGateway(BasePaymentGateway):
                 "notes": notes or {},
             }
             order = client.order.create(data=data)
-            logger.info("gateway.razorpay.order_created", order_id=order.get("id"), amount=amount)
+            logger.info(
+                "gateway.razorpay.order_created",
+                order_id=order.get("id"),
+                amount=amount,
+            )
             return {
                 "order_id": order.get("id"),
                 "amount": amount,
@@ -58,8 +67,12 @@ class RazorpayGateway(BasePaymentGateway):
                 "provider": "razorpay",
             }
         except Exception as e:
-            logger.warning("gateway.razorpay.order_create_error_falling_back_to_mock", error=str(e))
-            return await self._mock_fallback.create_order(amount, currency, receipt, notes)
+            logger.warning(
+                "gateway.razorpay.order_create_error_falling_back_to_mock", error=str(e)
+            )
+            return await self._mock_fallback.create_order(
+                amount, currency, receipt, notes
+            )
 
     async def verify_signature(
         self,
@@ -67,11 +80,13 @@ class RazorpayGateway(BasePaymentGateway):
         payment_id: str,
         signature: str,
     ) -> bool:
-        if not self.is_configured:
-            return await self._mock_fallback.verify_signature(order_id, payment_id, signature)
+        if not self.is_configured or not self.key_secret:
+            return await self._mock_fallback.verify_signature(
+                order_id, payment_id, signature
+            )
 
         try:
-            msg = f"{order_id}|{payment_id}".encode("utf-8")
+            msg = f"{order_id}|{payment_id}".encode()
             generated_signature = hmac.new(
                 self.key_secret.encode("utf-8"),
                 msg,
@@ -85,14 +100,15 @@ class RazorpayGateway(BasePaymentGateway):
     async def process_refund(
         self,
         payment_id: str,
-        amount: Optional[float] = None,
-    ) -> Dict[str, Any]:
-        if not self.is_configured:
+        amount: float | None = None,
+    ) -> dict[str, Any]:
+        if not self.is_configured or not self.key_id or not self.key_secret:
             return await self._mock_fallback.process_refund(payment_id, amount)
 
         try:
             import razorpay
-            client = razorpay.Client(auth=(self.key_id, self.key_secret))
+
+            client = razorpay.Client(auth=(self.key_id, self.key_secret))  # type: ignore[attr-defined]
             data = {"amount": int(amount * 100)} if amount else {}
             refund = client.payment.refund(payment_id, data)
             return {
@@ -103,4 +119,4 @@ class RazorpayGateway(BasePaymentGateway):
             }
         except Exception as e:
             logger.error("gateway.razorpay.refund_failed", error=str(e))
-            raise ValueError(f"Razorpay refund failed: {str(e)}")
+            raise ValueError(f"Razorpay refund failed: {e}") from e

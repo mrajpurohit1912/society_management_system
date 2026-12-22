@@ -1,25 +1,26 @@
 import uuid
-from typing import List
-from fastapi import APIRouter, Depends, status, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.schemas import ApiResponse
-from app.core.database import get_db_session
 from app.authentication.dependencies import get_current_user, require_society_admin
 from app.authentication.models import UserModel
+from app.core.database import get_db_session
+from app.core.schemas import ApiResponse
+from app.societies import routes
+from app.societies.routes.common import safe_transaction
 from app.societies.schemas import (
     ResidentAssign,
     ResidentResponse,
     VehicleRegister,
     VehicleResponse,
 )
-from app.societies import routes
-from app.societies.routes.common import safe_transaction
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/societies")
 
 
-async def _verify_unit_society(db: AsyncSession, society_id: uuid.UUID, unit_id: uuid.UUID):
+async def _verify_unit_society(
+    db: AsyncSession, society_id: uuid.UUID, unit_id: uuid.UUID
+):
     u_service = routes.UnitService(db)
     unit = await u_service.get_unit(unit_id)
     f_service = routes.FloorService(db)
@@ -34,7 +35,11 @@ async def _verify_unit_society(db: AsyncSession, society_id: uuid.UUID, unit_id:
     return unit
 
 
-@router.post("/{society_id}/units/{unit_id}/residents", response_model=ApiResponse[ResidentResponse], status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{society_id}/units/{unit_id}/residents",
+    response_model=ApiResponse[ResidentResponse],
+    status_code=status.HTTP_201_CREATED,
+)
 async def assign_resident(
     society_id: uuid.UUID,
     unit_id: uuid.UUID,
@@ -46,10 +51,17 @@ async def assign_resident(
     service = routes.ResidentService(db)
     async with safe_transaction(db):
         res = await service.assign_resident(unit_id, payload)
-        return {"success": True, "message": "Resident assigned successfully", "data": res}
+        return {
+            "success": True,
+            "message": "Resident assigned successfully",
+            "data": res,
+        }
 
 
-@router.get("/{society_id}/units/{unit_id}/residents", response_model=ApiResponse[List[ResidentResponse]])
+@router.get(
+    "/{society_id}/units/{unit_id}/residents",
+    response_model=ApiResponse[list[ResidentResponse]],
+)
 async def list_residents(
     society_id: uuid.UUID,
     unit_id: uuid.UUID,
@@ -62,7 +74,11 @@ async def list_residents(
     return {"success": True, "message": "Residents retrieved successfully", "data": res}
 
 
-@router.post("/{society_id}/units/{unit_id}/vehicles", response_model=ApiResponse[VehicleResponse], status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{society_id}/units/{unit_id}/vehicles",
+    response_model=ApiResponse[VehicleResponse],
+    status_code=status.HTTP_201_CREATED,
+)
 async def register_vehicle(
     society_id: uuid.UUID,
     unit_id: uuid.UUID,
@@ -74,10 +90,17 @@ async def register_vehicle(
     service = routes.VehicleService(db)
     async with safe_transaction(db):
         res = await service.register_vehicle(unit_id, payload)
-        return {"success": True, "message": "Vehicle registered successfully", "data": res}
+        return {
+            "success": True,
+            "message": "Vehicle registered successfully",
+            "data": res,
+        }
 
 
-@router.get("/{society_id}/units/{unit_id}/vehicles", response_model=ApiResponse[List[VehicleResponse]])
+@router.get(
+    "/{society_id}/units/{unit_id}/vehicles",
+    response_model=ApiResponse[list[VehicleResponse]],
+)
 async def list_vehicles(
     society_id: uuid.UUID,
     unit_id: uuid.UUID,

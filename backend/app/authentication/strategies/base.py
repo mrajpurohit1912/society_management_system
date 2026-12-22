@@ -1,13 +1,11 @@
 from abc import ABC, abstractmethod
-from typing import Generic, TypeVar
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.authentication.models import UserModel
 
-T = TypeVar("T")
 
-
-class SignupStrategy(ABC, Generic[T]):
+class SignupStrategy[T](ABC):
     """
     Abstract Base Class for all Authentication / Signup strategies.
     Defines the contract for validating and registering users.
@@ -21,7 +19,7 @@ class SignupStrategy(ABC, Generic[T]):
         pass
 
 
-class SigninStrategy(ABC, Generic[T]):
+class SigninStrategy[T](ABC):
     """
     Abstract Base Class for all Authentication / Signin strategies.
     Defines the contract for validating and authenticating users.

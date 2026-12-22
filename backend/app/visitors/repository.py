@@ -1,15 +1,15 @@
 import uuid
-from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.visitors.models import (
-    VisitorPassModel,
     VisitorLogModel,
-    VisitorPassStatus,
     VisitorLogStatus,
+    VisitorPassModel,
+    VisitorPassStatus,
     VisitorType,
 )
 
@@ -32,7 +32,7 @@ class VisitorRepository:
         await self.db.flush()
         return pass_record
 
-    async def get_pass_by_id(self, pass_id: uuid.UUID) -> Optional[VisitorPassModel]:
+    async def get_pass_by_id(self, pass_id: uuid.UUID) -> VisitorPassModel | None:
         stmt = (
             select(VisitorPassModel)
             .where(VisitorPassModel.id == pass_id)
@@ -47,8 +47,8 @@ class VisitorRepository:
 
     async def get_valid_pass_by_code(
         self, society_id: uuid.UUID, passcode: str
-    ) -> Optional[VisitorPassModel]:
-        now = datetime.now(timezone.utc)
+    ) -> VisitorPassModel | None:
+        now = datetime.now(UTC)
         stmt = (
             select(VisitorPassModel)
             .where(
@@ -68,8 +68,8 @@ class VisitorRepository:
 
     async def get_valid_pass_by_qr(
         self, society_id: uuid.UUID, qr_token: str
-    ) -> Optional[VisitorPassModel]:
-        now = datetime.now(timezone.utc)
+    ) -> VisitorPassModel | None:
+        now = datetime.now(UTC)
         stmt = (
             select(VisitorPassModel)
             .where(
@@ -88,8 +88,8 @@ class VisitorRepository:
         return res.scalar_one_or_none()
 
     async def list_passes_by_user(
-        self, user_id: uuid.UUID, status: Optional[str] = None
-    ) -> List[VisitorPassModel]:
+        self, user_id: uuid.UUID, status: str | None = None
+    ) -> list[VisitorPassModel]:
         stmt = (
             select(VisitorPassModel)
             .where(VisitorPassModel.created_by_user_id == user_id)
@@ -101,8 +101,8 @@ class VisitorRepository:
         return list(res.scalars().all())
 
     async def list_passes_by_unit(
-        self, unit_id: uuid.UUID, status: Optional[str] = None
-    ) -> List[VisitorPassModel]:
+        self, unit_id: uuid.UUID, status: str | None = None
+    ) -> list[VisitorPassModel]:
         stmt = (
             select(VisitorPassModel)
             .where(VisitorPassModel.unit_id == unit_id)
@@ -114,8 +114,8 @@ class VisitorRepository:
         return list(res.scalars().all())
 
     async def list_passes_by_society(
-        self, society_id: uuid.UUID, status: Optional[str] = None
-    ) -> List[VisitorPassModel]:
+        self, society_id: uuid.UUID, status: str | None = None
+    ) -> list[VisitorPassModel]:
         stmt = (
             select(VisitorPassModel)
             .where(VisitorPassModel.society_id == society_id)
@@ -139,7 +139,7 @@ class VisitorRepository:
         await self.db.flush()
         return log_record
 
-    async def get_log_by_id(self, log_id: uuid.UUID) -> Optional[VisitorLogModel]:
+    async def get_log_by_id(self, log_id: uuid.UUID) -> VisitorLogModel | None:
         stmt = (
             select(VisitorLogModel)
             .where(VisitorLogModel.id == log_id)
@@ -153,7 +153,7 @@ class VisitorRepository:
 
     async def get_active_log_by_pass_id(
         self, pass_id: uuid.UUID
-    ) -> Optional[VisitorLogModel]:
+    ) -> VisitorLogModel | None:
         stmt = select(VisitorLogModel).where(
             VisitorLogModel.pass_id == pass_id,
             VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
@@ -163,7 +163,7 @@ class VisitorRepository:
 
     async def list_active_visitors_by_society(
         self, society_id: uuid.UUID
-    ) -> List[VisitorLogModel]:
+    ) -> list[VisitorLogModel]:
         stmt = (
             select(VisitorLogModel)
             .where(
@@ -178,10 +178,10 @@ class VisitorRepository:
     async def list_logs_by_society(
         self,
         society_id: uuid.UUID,
-        status: Optional[str] = None,
-        visitor_type: Optional[str] = None,
-        unit_id: Optional[uuid.UUID] = None,
-    ) -> List[VisitorLogModel]:
+        status: str | None = None,
+        visitor_type: str | None = None,
+        unit_id: uuid.UUID | None = None,
+    ) -> list[VisitorLogModel]:
         stmt = (
             select(VisitorLogModel)
             .where(VisitorLogModel.society_id == society_id)
@@ -207,55 +207,73 @@ class VisitorRepository:
 
     async def get_active_visitors_summary(
         self, society_id: uuid.UUID
-    ) -> Dict[str, int]:
-        total_inside = await self.db.scalar(
-            select(func.count(VisitorLogModel.id)).where(
-                VisitorLogModel.society_id == society_id,
-                VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
+    ) -> dict[str, int]:
+        total_inside = (
+            await self.db.scalar(
+                select(func.count(VisitorLogModel.id)).where(
+                    VisitorLogModel.society_id == society_id,
+                    VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        deliveries = await self.db.scalar(
-            select(func.count(VisitorLogModel.id)).where(
-                VisitorLogModel.society_id == society_id,
-                VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
-                VisitorLogModel.visitor_type == VisitorType.DELIVERY.value,
+        deliveries = (
+            await self.db.scalar(
+                select(func.count(VisitorLogModel.id)).where(
+                    VisitorLogModel.society_id == society_id,
+                    VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
+                    VisitorLogModel.visitor_type == VisitorType.DELIVERY.value,
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        cabs = await self.db.scalar(
-            select(func.count(VisitorLogModel.id)).where(
-                VisitorLogModel.society_id == society_id,
-                VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
-                VisitorLogModel.visitor_type == VisitorType.CAB.value,
+        cabs = (
+            await self.db.scalar(
+                select(func.count(VisitorLogModel.id)).where(
+                    VisitorLogModel.society_id == society_id,
+                    VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
+                    VisitorLogModel.visitor_type == VisitorType.CAB.value,
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        guests = await self.db.scalar(
-            select(func.count(VisitorLogModel.id)).where(
-                VisitorLogModel.society_id == society_id,
-                VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
-                VisitorLogModel.visitor_type == VisitorType.GUEST.value,
+        guests = (
+            await self.db.scalar(
+                select(func.count(VisitorLogModel.id)).where(
+                    VisitorLogModel.society_id == society_id,
+                    VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
+                    VisitorLogModel.visitor_type == VisitorType.GUEST.value,
+                )
             )
-        ) or 0
+            or 0
+        )
 
-        services = await self.db.scalar(
-            select(func.count(VisitorLogModel.id)).where(
-                VisitorLogModel.society_id == society_id,
-                VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
-                VisitorLogModel.visitor_type == VisitorType.SERVICE.value,
+        services = (
+            await self.db.scalar(
+                select(func.count(VisitorLogModel.id)).where(
+                    VisitorLogModel.society_id == society_id,
+                    VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
+                    VisitorLogModel.visitor_type == VisitorType.SERVICE.value,
+                )
             )
-        ) or 0
+            or 0
+        )
 
         # Overstay threshold: visitors inside for > 4 hours
-        overstay_cutoff = datetime.now(timezone.utc) - timedelta(hours=4)
-        overstay = await self.db.scalar(
-            select(func.count(VisitorLogModel.id)).where(
-                VisitorLogModel.society_id == society_id,
-                VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
-                VisitorLogModel.check_in_time <= overstay_cutoff,
+        overstay_cutoff = datetime.now(UTC) - timedelta(hours=4)
+        overstay = (
+            await self.db.scalar(
+                select(func.count(VisitorLogModel.id)).where(
+                    VisitorLogModel.society_id == society_id,
+                    VisitorLogModel.status == VisitorLogStatus.INSIDE.value,
+                    VisitorLogModel.check_in_time <= overstay_cutoff,
+                )
             )
-        ) or 0
+            or 0
+        )
 
         return {
             "total_inside": int(total_inside),

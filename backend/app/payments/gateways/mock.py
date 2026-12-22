@@ -1,8 +1,7 @@
 import uuid
-import hashlib
-from typing import Optional, Dict, Any
-import structlog
+from typing import Any
 
+import structlog
 from app.payments.gateways.base import BasePaymentGateway
 
 logger = structlog.get_logger(__name__)
@@ -20,8 +19,8 @@ class MockPaymentGateway(BasePaymentGateway):
         amount: float,
         currency: str = "INR",
         receipt: str = "",
-        notes: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        notes: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         order_id = f"order_mock_{uuid.uuid4().hex[:12]}"
         logger.info(
             "gateway.mock.order_created",
@@ -64,8 +63,8 @@ class MockPaymentGateway(BasePaymentGateway):
     async def process_refund(
         self,
         payment_id: str,
-        amount: Optional[float] = None,
-    ) -> Dict[str, Any]:
+        amount: float | None = None,
+    ) -> dict[str, Any]:
         refund_id = f"rfnd_mock_{uuid.uuid4().hex[:12]}"
         logger.info(
             "gateway.mock.refund_processed",

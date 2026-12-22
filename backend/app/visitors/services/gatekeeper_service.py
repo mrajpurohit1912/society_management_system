@@ -1,22 +1,22 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, List, Dict, Any
+from datetime import UTC, datetime
+
 import structlog
 from fastapi import HTTPException, status
 
-from app.visitors.services.base import BaseVisitorService
 from app.visitors.models import (
-    VisitorLogModel,
-    VisitorPassStatus,
-    VisitorLogStatus,
     EntryType,
+    VisitorLogModel,
+    VisitorLogStatus,
+    VisitorPassStatus,
 )
 from app.visitors.schemas import (
+    CheckOutRequest,
     PasscodeCheckInRequest,
     QRCheckInRequest,
     QuickCheckInRequest,
-    CheckOutRequest,
 )
+from app.visitors.services.base import BaseVisitorService
 
 logger = structlog.get_logger(__name__)
 
@@ -28,7 +28,10 @@ class GatekeeperService(BaseVisitorService):
     """
 
     async def verify_and_checkin_passcode(
-        self, guard_id: Optional[uuid.UUID], society_id: uuid.UUID, payload: PasscodeCheckInRequest
+        self,
+        guard_id: uuid.UUID | None,
+        society_id: uuid.UUID,
+        payload: PasscodeCheckInRequest,
     ) -> VisitorLogModel:
         pass_record = await self.visitor_repo.get_valid_pass_by_code(
             society_id=society_id, passcode=payload.passcode
@@ -76,7 +79,10 @@ class GatekeeperService(BaseVisitorService):
         return saved_log
 
     async def verify_and_checkin_qr(
-        self, guard_id: Optional[uuid.UUID], society_id: uuid.UUID, payload: QRCheckInRequest
+        self,
+        guard_id: uuid.UUID | None,
+        society_id: uuid.UUID,
+        payload: QRCheckInRequest,
     ) -> VisitorLogModel:
         pass_record = await self.visitor_repo.get_valid_pass_by_qr(
             society_id=society_id, qr_token=payload.qr_token
@@ -123,7 +129,10 @@ class GatekeeperService(BaseVisitorService):
         return saved_log
 
     async def quick_checkin(
-        self, guard_id: Optional[uuid.UUID], society_id: uuid.UUID, payload: QuickCheckInRequest
+        self,
+        guard_id: uuid.UUID | None,
+        society_id: uuid.UUID,
+        payload: QuickCheckInRequest,
     ) -> VisitorLogModel:
         unit = await self.society_repo.get_unit(payload.unit_id)
         if not unit:
@@ -159,7 +168,11 @@ class GatekeeperService(BaseVisitorService):
         return saved_log
 
     async def checkout_visitor(
-        self, guard_id: Optional[uuid.UUID], society_id: uuid.UUID, log_id: uuid.UUID, payload: CheckOutRequest
+        self,
+        guard_id: uuid.UUID | None,
+        society_id: uuid.UUID,
+        log_id: uuid.UUID,
+        payload: CheckOutRequest,
     ) -> VisitorLogModel:
         log_record = await self.visitor_repo.get_log_by_id(log_id)
         if not log_record or log_record.society_id != society_id:
@@ -175,7 +188,7 @@ class GatekeeperService(BaseVisitorService):
             )
 
         log_record.status = VisitorLogStatus.CHECKED_OUT.value
-        log_record.check_out_time = datetime.now(timezone.utc)
+        log_record.check_out_time = datetime.now(UTC)
         log_record.checked_out_by = guard_id
         if payload.gate_number:
             log_record.gate_number = payload.gate_number
@@ -189,16 +202,18 @@ class GatekeeperService(BaseVisitorService):
         )
         return updated
 
-    async def list_active_visitors(self, society_id: uuid.UUID) -> List[VisitorLogModel]:
+    async def list_active_visitors(
+        self, society_id: uuid.UUID
+    ) -> list[VisitorLogModel]:
         return await self.visitor_repo.list_active_visitors_by_society(society_id)
 
     async def list_visitor_logs(
         self,
         society_id: uuid.UUID,
-        status_filter: Optional[str] = None,
-        visitor_type: Optional[str] = None,
-        unit_id: Optional[uuid.UUID] = None,
-    ) -> List[VisitorLogModel]:
+        status_filter: str | None = None,
+        visitor_type: str | None = None,
+        unit_id: uuid.UUID | None = None,
+    ) -> list[VisitorLogModel]:
         return await self.visitor_repo.list_logs_by_society(
             society_id=society_id,
             status=status_filter,
@@ -206,5 +221,5 @@ class GatekeeperService(BaseVisitorService):
             unit_id=unit_id,
         )
 
-    async def get_active_summary(self, society_id: uuid.UUID) -> Dict[str, int]:
+    async def get_active_summary(self, society_id: uuid.UUID) -> dict[str, int]:
         return await self.visitor_repo.get_active_visitors_summary(society_id)

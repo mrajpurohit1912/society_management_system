@@ -1,8 +1,7 @@
-from unittest.mock import patch, MagicMock
-import pytest
+from unittest.mock import MagicMock, patch
+
 from app.core.providers.email.adapters.smtp import SmtpEmailProvider
 from app.core.providers.email.factory import EmailProviderFactory
-from app.core.email_service import EmailService
 
 
 def test_smtp_disabled_when_missing_credentials():
@@ -30,7 +29,9 @@ def test_smtp_send_email_starttls_success(mock_smtp_cls):
     )
     assert provider.password == "apppasswordwithspaces"
 
-    result = provider.send_email("recipient@example.com", "Test Subject", "<p>Hello</p>")
+    result = provider.send_email(
+        "recipient@example.com", "Test Subject", "<p>Hello</p>"
+    )
     assert result is True
     mock_server.starttls.assert_called_once()
     mock_server.login.assert_called_once_with("test@gmail.com", "apppasswordwithspaces")
@@ -81,11 +82,34 @@ def test_smtp_domain_notifications(mock_send):
         password="secretpassword",
     )
 
-    assert provider.send_resident_verification_email("res@example.com", "John", "token123") is True
-    assert provider.send_admin_activation_email("admin@example.com", "Jane", "Green Valley", "token456") is True
-    assert provider.send_membership_approval_email("res@example.com", "John", "Green Valley", "A-101") is True
-    assert provider.send_membership_rejection_email("res@example.com", "John", "Green Valley", "Invalid ID") is True
-    assert provider.send_society_lead_confirmation("lead@example.com", "Mark", "Palm Grove") is True
+    assert (
+        provider.send_resident_verification_email("res@example.com", "John", "token123")
+        is True
+    )
+    assert (
+        provider.send_admin_activation_email(
+            "admin@example.com", "Jane", "Green Valley", "token456"
+        )
+        is True
+    )
+    assert (
+        provider.send_membership_approval_email(
+            "res@example.com", "John", "Green Valley", "A-101"
+        )
+        is True
+    )
+    assert (
+        provider.send_membership_rejection_email(
+            "res@example.com", "John", "Green Valley", "Invalid ID"
+        )
+        is True
+    )
+    assert (
+        provider.send_society_lead_confirmation(
+            "lead@example.com", "Mark", "Palm Grove"
+        )
+        is True
+    )
     assert mock_send.call_count == 5
 
 

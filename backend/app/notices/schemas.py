@@ -1,37 +1,62 @@
 import uuid
 from datetime import datetime
-from typing import Optional, List, Any
-from pydantic import BaseModel, Field, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.notices.models import (
     NoticeCategory,
-    NoticeTargetAudience,
     NoticePriority,
+    NoticeTargetAudience,
 )
 
 
 class NoticeCreate(BaseModel):
-    title: str = Field(..., min_length=3, max_length=150, json_schema_extra={"example": "Annual General Body Meeting (AGM) Notice"})
-    content: str = Field(..., min_length=5, json_schema_extra={"example": "All society members are requested to attend the AGM scheduled for this Sunday at 10 AM in the Clubhouse."})
-    category: str = Field(default=NoticeCategory.MEETING_AGM.value, json_schema_extra={"example": "meeting_agm"})
-    priority: str = Field(default=NoticePriority.NORMAL.value, json_schema_extra={"example": "normal"})
-    target_audience: str = Field(default=NoticeTargetAudience.ALL.value, json_schema_extra={"example": "all"})
-    target_building_id: Optional[uuid.UUID] = Field(default=None, json_schema_extra={"example": "b1c2d3e4-..."})
+    title: str = Field(
+        ...,
+        min_length=3,
+        max_length=150,
+        json_schema_extra={"example": "Annual General Body Meeting (AGM) Notice"},
+    )
+    content: str = Field(
+        ...,
+        min_length=5,
+        json_schema_extra={
+            "example": "All society members are requested to attend the AGM scheduled for this Sunday at 10 AM in the Clubhouse."
+        },
+    )
+    category: str = Field(
+        default=NoticeCategory.MEETING_AGM.value,
+        json_schema_extra={"example": "meeting_agm"},
+    )
+    priority: str = Field(
+        default=NoticePriority.NORMAL.value, json_schema_extra={"example": "normal"}
+    )
+    target_audience: str = Field(
+        default=NoticeTargetAudience.ALL.value, json_schema_extra={"example": "all"}
+    )
+    target_building_id: uuid.UUID | None = Field(
+        default=None, json_schema_extra={"example": "b1c2d3e4-..."}
+    )
     is_pinned: bool = Field(default=False, json_schema_extra={"example": True})
-    expires_at: Optional[datetime] = None
-    attachments: Optional[List[str]] = Field(default=None, json_schema_extra={"example": ["https://s3.amazonaws.com/bucket/agm_agenda.pdf"]})
+    expires_at: datetime | None = None
+    attachments: list[str] | None = Field(
+        default=None,
+        json_schema_extra={
+            "example": ["https://s3.amazonaws.com/bucket/agm_agenda.pdf"]
+        },
+    )
 
 
 class NoticeUpdate(BaseModel):
-    title: Optional[str] = Field(default=None, min_length=3, max_length=150)
-    content: Optional[str] = Field(default=None, min_length=5)
-    category: Optional[str] = None
-    priority: Optional[str] = None
-    target_audience: Optional[str] = None
-    target_building_id: Optional[uuid.UUID] = None
-    is_pinned: Optional[bool] = None
-    expires_at: Optional[datetime] = None
-    attachments: Optional[List[str]] = None
+    title: str | None = Field(default=None, min_length=3, max_length=150)
+    content: str | None = Field(default=None, min_length=5)
+    category: str | None = None
+    priority: str | None = None
+    target_audience: str | None = None
+    target_building_id: uuid.UUID | None = None
+    is_pinned: bool | None = None
+    expires_at: datetime | None = None
+    attachments: list[str] | None = None
 
 
 class NoticeReadReceiptResponse(BaseModel):
@@ -54,10 +79,10 @@ class NoticeResponse(BaseModel):
     category: str
     priority: str
     target_audience: str
-    target_building_id: Optional[uuid.UUID] = None
+    target_building_id: uuid.UUID | None = None
     is_pinned: bool
-    expires_at: Optional[datetime] = None
-    attachments: Optional[List[str]] = None
+    expires_at: datetime | None = None
+    attachments: list[str] | None = None
     published_at: datetime
     created_at: datetime
     updated_at: datetime
@@ -69,4 +94,4 @@ class NoticeStatsResponse(BaseModel):
     notice_id: uuid.UUID
     title: str
     total_reads: int
-    recent_readers: List[NoticeReadReceiptResponse]
+    recent_readers: list[NoticeReadReceiptResponse]
