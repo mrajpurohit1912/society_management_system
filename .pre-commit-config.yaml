@@ -1,0 +1,50 @@
+default_language_version:
+  python: python3.13
+
+exclude: ^backend/migrations/versions/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.24.3
+    hooks:
+      - id: gitleaks
+
+  # Local hooks use the exact tool versions locked in backend/uv.lock (parity with CI)
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check (backend)
+        entry: bash -c 'cd backend && uv run ruff check --fix "$@"' --
+        language: system
+        types: [python]
+        files: ^backend/(app|tests)/
+        pass_filenames: true
+
+      - id: ruff-format
+        name: ruff format (backend)
+        entry: bash -c 'cd backend && uv run ruff format "$@"' --
+        language: system
+        types: [python]
+        files: ^backend/(app|tests)/
+        pass_filenames: true
+
+      - id: basedpyright
+        name: basedpyright (backend)
+        entry: bash -c 'cd backend && uv run basedpyright'
+        language: system
+        types: [python]
+        files: ^backend/(app|tests)/
+        pass_filenames: false

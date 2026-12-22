@@ -1,24 +1,63 @@
-name: Build and Deploy Backend
+name: Build, Scan & Deploy Backend (Render)
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Continuous Integration"]
+    types: [completed]
     branches: [ main ]
 
-jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+permissions:
+  contents: read
+  packages: write
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build-scan-push:
+    name: Build, Scan & Push Image
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.sha_tag }}
+    steps:
+      - name: Checkout Tested Commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Compute Image Metadata
+        id: meta
+        run: |
+          REPO_LOWER="${GITHUB_REPOSITORY,,}"
+          SHORT_SHA="${HEAD_SHA:0:7}"
+          echo "image=ghcr.io/${REPO_LOWER}/backend" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Build Local Image for Scanning
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          load: true
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha_tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan Image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha_tag }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: "CRITICAL,HIGH"
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -27,29 +66,41 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Downcase Repo Name for Tagging
-        id: string
+      - name: Push Immutable SHA & Latest Tags
         run: |
-          echo "repo_lowercase=${GITHUB_REPOSITORY,,}" >> ${GITHUB_OUTPUT}
+          docker tag "${IMAGE}:${TAG}" "${IMAGE}:latest"
+          docker push "${IMAGE}:${TAG}"
+          docker push "${IMAGE}:latest"
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          TAG: ${{ steps.meta.outputs.sha_tag }}
 
-      - name: Build and Push Docker Image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./backend
-          file: ./backend/Dockerfile
-          push: true
-          tags: ghcr.io/${{ steps.string.outputs.repo_lowercase }}/backend:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Trigger Render Deploy
+  deploy-render:
+    name: Deploy to Render & Smoke Check
+    needs: build-scan-push
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Trigger Render Deploy Hook
         run: |
-          response=$(curl -s -w "%{http_code}" -o /dev/null -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}")
-          if [ "$response" -eq 200 ] || [ "$response" -eq 204 ] || [ "$response" -eq 201 ] || [ "$response" -eq 302 ]; then
-            echo "Deployment triggered successfully (status $response)."
-          elif [ "$response" -eq 409 ]; then
-            echo "Warning: A deployment is already in progress on Render (status 409). Ignoring conflict."
-          else
-            echo "Error: Deployment failed with status code $response."
-            exit 1
-          fi
+          response=$(curl -sS -w "%{http_code}" -o /dev/null -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}")
+          case "$response" in
+            200|201|204|302) echo "Render deploy triggered (HTTP $response)." ;;
+            409) echo "Warning: deploy already in progress on Render (HTTP 409)." ;;
+            *) echo "Deploy hook failed (HTTP $response)."; exit 1 ;;
+          esac
+
+      - name: Wait & Verify Live /health Endpoint
+        if: ${{ vars.RENDER_HEALTH_URL != '' }}
+        run: |
+          echo "Waiting for ${{ vars.RENDER_HEALTH_URL }}..."
+          for i in $(seq 1 20); do
+            if curl -fsS --max-time 5 "${{ vars.RENDER_HEALTH_URL }}"; then
+              echo ""
+              echo "Health check passed on attempt $i."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Health check failed after 5 minutes!"
+          exit 1

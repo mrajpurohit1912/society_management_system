@@ -3,28 +3,23 @@ name: Continuous Integration
 on:
   push:
     branches: [ main ]
-    paths:  
-      - 'backend/**'                                                                                                                                                                
-      - '.github/workflows/ci.yml'    
   pull_request:
     branches: [ main ]
-    paths:                                                                                                                                                                          
-      - 'backend/**'                                                                                                                                                                
-      - '.github/workflows/ci.yml'      
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test:
-    name: Run Backend Test Suite
+  backend-quality:
+    name: Backend Lint, Format & Typecheck
     runs-on: ubuntu-latest
-    env:
-      DATABASE_URL: "sqlite+aiosqlite:///:memory:"
-      REDIS_URL: "redis://localhost:6379/0"
-      JWT_SECRET_KEY: "test_secret_key_12345_for_ci_pipeline_verification"
-    
     defaults:
       run:
         working-directory: ./backend
-
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -32,18 +27,129 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
+          python-version: "3.13"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
           cache-dependency-glob: "backend/uv.lock"
 
-      - name: Install Dependencies
-        run: |
-          uv sync --frozen
+      - name: Install Locked Dependencies
+        run: uv sync --frozen
 
-      - name: Run Pytest
+      - name: Ruff Lint
+        run: uv run ruff check app tests
+
+      - name: Ruff Format Check
+        run: uv run ruff format --check app tests
+
+      - name: basedpyright Type Check
+        run: uv run basedpyright
+
+  backend-test:
+    name: Backend Migrations & Tests (Postgres 16 + Redis 7)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: society_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: "postgresql+asyncpg://postgres:ci_password@localhost:5432/society_test_db"
+      TEST_DATABASE_URL: "postgresql+asyncpg://postgres:ci_password@localhost:5432/society_test_db"
+      REDIS_URL: "redis://localhost:6379/0"
+      JWT_SECRET_KEY: "ci-only-secret-key-at-least-32-bytes-long!"
+      EMAIL_PROVIDER: "console"
+      OTEL_ENABLED: "false"
+      ENV: "testing"
+    defaults:
+      run:
+        working-directory: ./backend
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install Locked Dependencies
+        run: uv sync --frozen
+
+      - name: Test Alembic Migrations (up -> down -> up)
         run: |
-          uv run pytest --cov-report=xml
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+      - name: Run Pytest with Coverage Gate
+        run: uv run pytest --cov-report=xml
+
+  frontend-ci:
+    name: Frontend Lint, Typecheck & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Locked Dependencies
+        run: npm ci
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: TypeScript Type Check
+        run: npx tsc --noEmit
+
+      - name: Production Build
+        run: npm run build
+
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
