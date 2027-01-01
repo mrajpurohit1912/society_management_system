@@ -18,11 +18,6 @@ import {
   PlusCircle,
   Calendar,
   Eye,
-  User,
-  Home,
-  Building2,
-  MapPin,
-  Mail,
 } from 'lucide-react';
 
 interface Notice {

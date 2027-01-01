@@ -101,7 +101,9 @@ def upgrade() -> None:
     if 'approved_by' not in role_columns:
         op.add_column('user_society_roles', sa.Column('approved_by', sa.UUID(), nullable=True))
 
-    role_fks = {fk['name'] for fk in inspector.get_foreign_keys('user_society_roles')}
+    # Refresh column snapshot after adding columns so FKs are created on fresh DBs
+    role_columns = {c['name'] for c in sa.inspect(bind).get_columns('user_society_roles')}
+    role_fks = {fk['name'] for fk in sa.inspect(bind).get_foreign_keys('user_society_roles')}
     if 'fk_user_society_roles_unit_id' not in role_fks and 'unit_id' in role_columns:
         try:
             op.create_foreign_key(
@@ -130,8 +132,13 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.drop_constraint('fk_user_society_roles_approved_by', 'user_society_roles', type_='foreignkey')
-    op.drop_constraint('fk_user_society_roles_unit_id', 'user_society_roles', type_='foreignkey')
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    role_fks = {fk['name'] for fk in inspector.get_foreign_keys('user_society_roles')}
+    if 'fk_user_society_roles_approved_by' in role_fks:
+        op.drop_constraint('fk_user_society_roles_approved_by', 'user_society_roles', type_='foreignkey')
+    if 'fk_user_society_roles_unit_id' in role_fks:
+        op.drop_constraint('fk_user_society_roles_unit_id', 'user_society_roles', type_='foreignkey')
     op.drop_column('user_society_roles', 'approved_by')
     op.drop_column('user_society_roles', 'status')
     op.drop_column('user_society_roles', 'unit_id')

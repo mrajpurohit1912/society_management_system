@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button';
 import {
   Home,
   LayoutDashboard,
-  ShieldCheck,
   Bell,
   Wrench,
   CreditCard,

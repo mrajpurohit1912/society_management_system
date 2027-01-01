@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Building2, Search, Loader2, CheckCircle, AlertCircle, LogOut, MapPin, Home } from 'lucide-react';
+import { Building2, Search, Loader2, CheckCircle, AlertCircle, LogOut, MapPin } from 'lucide-react';
 
 interface SocietyItem {
   id: string;

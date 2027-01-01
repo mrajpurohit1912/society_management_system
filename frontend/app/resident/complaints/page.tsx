@@ -619,7 +619,7 @@ export default function ResidentComplaintsPage() {
                         </div>
                         {ticket.resident_feedback && (
                           <p className="text-zinc-600 dark:text-zinc-400 italic text-[11px] pl-4">
-                            "{ticket.resident_feedback}"
+                            &quot;{ticket.resident_feedback}&quot;
                           </p>
                         )}
                       </div>
@@ -737,7 +737,7 @@ export default function ResidentComplaintsPage() {
               {viewingTicket.resident_feedback && (
                 <div className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 text-xs">
                   <span className="text-zinc-500 block mb-1">Resident Remark</span>
-                  <p className="italic text-zinc-700 dark:text-zinc-300">"{viewingTicket.resident_feedback}"</p>
+                  <p className="italic text-zinc-700 dark:text-zinc-300">&quot;{viewingTicket.resident_feedback}&quot;</p>
                 </div>
               )}
 
