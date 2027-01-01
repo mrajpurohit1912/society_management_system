@@ -1,4 +1,3 @@
-import os
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -40,12 +39,10 @@ logger = structlog.get_logger(__name__)
 
 
 # OpenTelemetry Distributed Tracing Setup
-otel_enabled = os.getenv("OTEL_ENABLED", "false").lower() == "true"
+otel_enabled = settings.OTEL_ENABLED
 otel_provider: TracerProvider | None = None
 if otel_enabled:
-    otel_endpoint = os.getenv(
-        "OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318/v1/traces"
-    )
+    otel_endpoint = settings.OTEL_EXPORTER_OTLP_ENDPOINT
     resource = Resource.create({SERVICE_NAME: "society-backend"})
     otel_provider = TracerProvider(resource=resource)
     processor = BatchSpanProcessor(OTLPSpanExporter(endpoint=otel_endpoint))
