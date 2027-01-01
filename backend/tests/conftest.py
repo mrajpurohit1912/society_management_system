@@ -6,12 +6,17 @@ os.environ.setdefault("OTEL_ENABLED", "false")
 import pytest
 from app.core.database import Base, get_db_session
 from app.main import app
+from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 engine_kwargs: dict = {"echo": False}
 if TEST_DATABASE_URL.startswith("sqlite"):
     engine_kwargs["connect_args"] = {"check_same_thread": False}
+else:
+    # asyncpg connections are bound to the event loop that created them;
+    # NullPool prevents reusing connections across per-test / TestClient loops.
+    engine_kwargs["poolclass"] = pool.NullPool
 
 test_engine = create_async_engine(TEST_DATABASE_URL, **engine_kwargs)
 
