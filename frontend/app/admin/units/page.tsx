@@ -25,7 +25,6 @@ import {
   AlertCircle,
   CheckCircle,
   Sparkles,
-  ChevronRight,
   DoorOpen,
   Sliders,
   Plus,
@@ -224,7 +223,17 @@ export default function AdminUnitsPage() {
     setFeedback(null);
 
     try {
-      const payload: any = {
+      const payload: {
+        name: string;
+        number_of_floors: number;
+        units_per_floor: number;
+        custom_floors?: Array<{
+          floor_number: number;
+          floor_name: string;
+          units_count: number;
+          unit_prefix?: string;
+        }>;
+      } = {
         name: cleanName,
         number_of_floors: Number(bulkNumFloors),
         units_per_floor: Number(bulkUnitsPerFloor),

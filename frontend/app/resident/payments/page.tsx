@@ -26,7 +26,6 @@ import {
   Send,
   Building,
   Eye,
-  Home,
 } from 'lucide-react';
 
 interface Invoice {
@@ -66,6 +65,8 @@ export default function ResidentPaymentsPage() {
   const [utrNumber, setUtrNumber] = useState('');
   const [receipt, setReceipt] = useState<PaymentReceipt | null>(null);
 
+  const unitId = user?.unit_id;
+
   const fetchInvoices = useCallback(async () => {
     if (!societyId) {
       setLoading(false);
@@ -73,8 +74,8 @@ export default function ResidentPaymentsPage() {
     }
 
     try {
-      const url = user?.unit_id
-        ? `/societies/${societyId}/invoices?unit_id=${user.unit_id}`
+      const url = unitId
+        ? `/societies/${societyId}/invoices?unit_id=${unitId}`
         : `/societies/${societyId}/invoices`;
       const res = await apiClient.get(url);
       const list = res.data?.data || res.data || [];
@@ -86,7 +87,7 @@ export default function ResidentPaymentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [societyId, user?.unit_id]);
+  }, [societyId, unitId]);
 
   useEffect(() => {
     fetchInvoices();

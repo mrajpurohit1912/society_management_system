@@ -548,7 +548,7 @@ export default function AdminComplaintsPage() {
                         {ticket.resident_feedback && (
                           <div className="text-zinc-700 dark:text-zinc-300 pl-5">
                             <span className="font-semibold text-zinc-900 dark:text-zinc-100">User Remark: </span>
-                            <span className="italic font-medium">"{ticket.resident_feedback}"</span>
+                            <span className="italic font-medium">&quot;{ticket.resident_feedback}&quot;</span>
                           </div>
                         )}
                         {ticket.closed_at && (
@@ -701,7 +701,7 @@ export default function AdminComplaintsPage() {
                     {viewingTicket.resident_feedback && (
                       <div>
                         <span className="font-semibold text-zinc-900 dark:text-zinc-100">User Remark: </span>
-                        <span className="text-zinc-700 dark:text-zinc-300 italic">"{viewingTicket.resident_feedback}"</span>
+                        <span className="text-zinc-700 dark:text-zinc-300 italic">&quot;{viewingTicket.resident_feedback}&quot;</span>
                       </div>
                     )}
                     {viewingTicket.closed_at && (
