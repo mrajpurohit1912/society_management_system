@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     RAZORPAY_KEY_ID: str | None = None
     RAZORPAY_KEY_SECRET: str | None = None
 
+    # telemetry settings
+    OTEL_ENABLED: bool = False
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = "http://localhost:4318/v1/traces"
+
     # Tells Pydantic to read from a .env file if the OS variables aren't set
     model_config = SettingsConfigDict(env_file=(".env", "backend/.env"), extra="ignore")
 

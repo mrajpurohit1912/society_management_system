@@ -54,7 +54,8 @@ ehthumbs.db
 todo.md
 doubts.md
 .agent
-docs
+docs/*
+!docs/performance/ 
 
 # Node / Frontend                                                                                                                                                              
 node_modules/                                                                                                                                                                  
